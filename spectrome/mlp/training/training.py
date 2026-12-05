@@ -1,15 +1,17 @@
-"""Fit one fresh frequency-only graph-filter MLP on supplied subjects."""
+"""Fit one fresh set of learned filters on supplied subjects."""
 
 import torch
 
-from ..model import FeGraphMLP
+from spectrome.filters import build_filters
+
 from ..spectra import subject_correlation
 from .helpers import validate_training_inputs, validate_loss, validate_gradients
 
 
 def train_filter(training_subjects, omega, model_config, training_config, *, on_epoch=None):
-    """Fit one model and return its final state plus pre-update loss history.
+    """Fit one ``FilterSet`` and return it plus the pre-update loss history.
 
+    ``model_config`` is either config form accepted by ``build_filters``.
     ``training_subjects`` must already contain only the subjects used for the
     fit. This function does not make splits, inspect held-out subjects, choose
     settings, write files, or create plots.
@@ -22,16 +24,17 @@ def train_filter(training_subjects, omega, model_config, training_config, *, on_
     # Keep the fixed-configuration initialization contract. Reset immediately before every
     # new model so split construction and candidate order cannot consume it.
     torch.manual_seed(seed)
-    model = FeGraphMLP(**model_config)
+    model = build_filters(model_config, omega)
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
     history = []
     for epoch in range(1, epochs + 1):
         model.train()
-        # Score one shared model, conditioned on each subject's fixed tau_e when enabled.
+        # Score the shared filters, called once per subject only when a filter
+        # reads that subject's frozen values (such as tau_e).
         optimizer.zero_grad()
-        if model.tau_e_conditioned:
+        if model.needs_context:
             train_scores = torch.stack([
-                subject_correlation(subject, model(omega, subject["parameters"].get("tau_e")))
+                subject_correlation(subject, model(omega, subject["parameters"]))
                 for subject in training_subjects
             ])
         else:
@@ -42,7 +45,7 @@ def train_filter(training_subjects, omega, model_config, training_config, *, on_
         loss = 1 - train_scores.mean()
         validate_loss(loss, epoch)
 
-        # Differentiate the mean subject loss and update only the MLP weights.
+        # Differentiate the mean subject loss and update only the filter weights.
         loss.backward()
         validate_gradients(model, epoch)
         optimizer.step()

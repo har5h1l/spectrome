@@ -24,16 +24,28 @@ def run_experiment(run_dir=None, *, data_dir=None, hidden_sizes=HIDDEN_SIZES,
                    omega_scale=OMEGA_SCALE, epochs=EPOCHS,
                    learning_rate=LEARNING_RATE, seed=SEED,
                    subjects=None, frequencies_hz=None, preprocessing_id=None,
-                   activation="tanh", tau_e_conditioned=False,
+                   activation="tanh", tau_e_conditioned=False, filters=None,
                    cache_source=None, protocol=None,
                    training_runs_path=None):
-    """Prepare data, run the requested CV procedure, and analyze its outputs."""
+    """Prepare data, run the requested CV procedure, and analyze its outputs.
+
+    ``filters`` (a ``filters`` config) replaces the flat MLP settings
+    ``hidden_sizes``, ``omega_scale``, ``activation`` and ``tau_e_conditioned``,
+    which must then stay at their defaults.
+    """
     # Validate settings before creating the output folder.
     parameters = {
         "hidden_sizes": hidden_sizes, "omega_scale": omega_scale,
         "epochs": epochs, "learning_rate": learning_rate, "seed": seed, "activation": activation,
         "tau_e_conditioned": tau_e_conditioned,
     }
+    if filters is not None:
+        flat = ("hidden_sizes", "omega_scale", "activation", "tau_e_conditioned")
+        if any(parameters[key] != DEFAULT_PARAMETERS[key] for key in flat):
+            raise ValueError("filters replaces hidden_sizes, omega_scale, activation "
+                             "and tau_e_conditioned; leave them at their defaults")
+        parameters = {"filters": filters, **{key: parameters[key]
+                      for key in ("epochs", "learning_rate", "seed")}}
     preparation = {
         "data_dir": data_dir, "subjects": subjects,
         "frequencies_hz": frequencies_hz, "preprocessing_id": preprocessing_id,
@@ -90,10 +102,10 @@ def run_experiments(config_path=None, *, results_root=None):
 
 
 def main(argv=None):
-    """Run an explicit nested protocol, or the historical batch with no arguments."""
+    """Run an explicit nested protocol, or a fixed batch (default training_runs.json)."""
     arguments = parse_run_arguments(argv)
     if arguments.protocol is None:
-        return run_experiments()
+        return run_experiments() if arguments.queue is None else run_experiments(arguments.queue)
     return run_experiment(
         arguments.run_dir, cache_source=arguments.cache_source,
         protocol=load_nested_protocol(arguments.protocol),

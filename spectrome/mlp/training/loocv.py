@@ -1,5 +1,6 @@
 """Train a fixed configuration with leave-one-subject-out folds."""
 
+import json
 import math
 import os
 from pathlib import Path
@@ -13,10 +14,20 @@ from .helpers import save_fold_checkpoint
 from .training import train_filter
 
 
-def run_loocv(cache, output_path, *, hidden_sizes, omega_scale,
+def run_loocv(cache, output_path, *, hidden_sizes=None, omega_scale=None,
                  epochs, learning_rate, seed, checkpoint_dir=None, activation="tanh",
-                 tau_e_conditioned=False):
-    """Fit and evaluate a fixed configuration with leave-one-subject-out folds."""
+                 tau_e_conditioned=False, filters=None):
+    """Fit and evaluate a fixed configuration with leave-one-subject-out folds.
+
+    Give ``filters`` (a ``filters`` config, see ``spectrome.filters``) or the
+    flat MLP settings ``hidden_sizes`` and ``omega_scale``.
+    """
+    if filters is None and (hidden_sizes is None or omega_scale is None):
+        raise ValueError("Give filters, or both hidden_sizes and omega_scale")
+    if filters is not None:
+        # Saved results and config.json must hold the same plain JSON values
+        # (tuples become lists); do it once so verification compares like with like.
+        filters = json.loads(json.dumps(filters))
     forward_hash = validate_training_cache(cache)
     if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 1:
         raise ValueError("epochs must be a positive integer")
@@ -29,23 +40,27 @@ def run_loocv(cache, output_path, *, hidden_sizes, omega_scale,
     subjects = [prepare_spectral_subject(subject) for subject in subjects]
     with torch.no_grad():
         analytical_scores = [subject_correlation(subject).item() for subject in subjects]
-    hidden_sizes = tuple(hidden_sizes)
     omega = cache["omega"]
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     checkpoint_dir = Path(checkpoint_dir) if checkpoint_dir is not None else output_path.parent
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
-    model_config = {"hidden_sizes": hidden_sizes, "omega_scale": omega_scale,
-                    "activation": activation,
-                    "tau_e_conditioned": tau_e_conditioned}
+    if filters is not None:
+        model_config = saved_model_config = {"filters": filters}
+    else:
+        hidden_sizes = tuple(hidden_sizes)
+        model_config = {"hidden_sizes": hidden_sizes, "omega_scale": omega_scale,
+                        "activation": activation, "tau_e_conditioned": tau_e_conditioned}
+        saved_model_config = {"hidden_sizes": list(hidden_sizes),
+                              "omega_scale": float(omega_scale),
+                              "activation": activation,
+                              "tau_e_conditioned": tau_e_conditioned}
     training_config = {"epochs": epochs, "learning_rate": learning_rate, "seed": seed}
     metadata = {
         "format_version": 1,
         "evaluation": "leave_one_subject_out",
-        "model_config": {"hidden_sizes": list(hidden_sizes), "omega_scale": float(omega_scale),
-                         "activation": activation,
-                         "tau_e_conditioned": tau_e_conditioned},
+        "model_config": saved_model_config,
         "training_config": {"epochs": epochs, "learning_rate": learning_rate,
                             "seed": seed, "optimizer": "Adam"},
         "selection_rule": "final epoch of fixed budget; no held-out selection",
@@ -78,9 +93,9 @@ def run_loocv(cache, output_path, *, hidden_sizes, omega_scale,
                 score for index, score in enumerate(analytical_scores)
                 if index != held_out_index
             ) / len(training_subjects)
-            if model.tau_e_conditioned:
+            if model.needs_context:
                 train_filter_scores = [
-                    subject_correlation(subject, model(omega, subject["parameters"].get("tau_e")))
+                    subject_correlation(subject, model(omega, subject["parameters"]))
                     for subject in training_subjects
                 ]
             else:
@@ -108,7 +123,7 @@ def run_loocv(cache, output_path, *, hidden_sizes, omega_scale,
             "checkpoint_path": os.path.relpath(fold_path.resolve(), output_path.resolve().parent),
         }
         save_fold_checkpoint(
-            fold_path, metadata, fold, model.state_dict()
+            fold_path, metadata, fold, model.checkpoint_state_dict()
         )
         folds.append(fold)
 

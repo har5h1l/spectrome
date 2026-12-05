@@ -1,12 +1,28 @@
 """Validate paired cohort inputs and frozen graph caches."""
 
 import hashlib
+import inspect
 import json
 from pathlib import Path
 
 import torch
 
+from spectrome.filters import gamma as gamma_module
 from spectrome.forward import network_transfer_torch as nt
+
+
+def forward_source_sha256():
+    """Hash the forward file and the source of ``gamma_kernel``.
+
+    A frozen cache is valid only for the forward sources that built it. The
+    analytical Fe comes from ``gamma_kernel``, which lives outside the forward
+    file, so its source is hashed too. The rest of ``filters/`` (the learnable
+    classes) does not affect a cache, so editing it keeps caches valid.
+    """
+    digest = hashlib.sha256()
+    digest.update(Path(nt.__file__).read_bytes() + b"\0")
+    digest.update(inspect.getsource(gamma_module.gamma_kernel).encode() + b"\0")
+    return digest.hexdigest()
 
 
 def validate_frequencies(frequencies_hz):
@@ -159,7 +175,7 @@ def validate_training_cache(cache):
         raise ValueError("Training requires a verified training cache, not historical replay")
     if cache["format_version"] != 2:
         raise ValueError("Regenerate the data as a version 2 cache without fixed splits")
-    forward_hash = hashlib.sha256(Path(nt.__file__).read_bytes()).hexdigest()
+    forward_hash = forward_source_sha256()
     if forward_hash != cache["forward_sha256"]:
         raise ValueError("Forward source changed; regenerate the frozen data")
     frequencies = validate_frequencies(cache["frequencies_hz"])

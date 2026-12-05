@@ -8,6 +8,33 @@ points after step 4 compose these steps for ordinary forward calls.
 
 import torch
 
+from spectrome.filters.gamma import gamma_kernel
+
+# Fraction of signal at a node that is recurrent excitatory (legacy SGM value).
+LOCAL_EXCITATORY_FRACTION = 0.5
+
+
+def local_response(Fe, Fi, Hid, gei, alpha_over_tau_e, w):
+    """Local regional response ``Htotal`` for an excitatory kernel ``Fe``.
+
+    Differentiable in ``Fe``. ``Fi``, ``Hid``, ``gei`` and ``alpha_over_tau_e``
+    are the subject's frozen values from ``prepare_local_response_torch``, and
+    ``w`` is angular frequency. ``Fe`` enters through ``Hed`` and ``Heid``.
+    """
+    a = LOCAL_EXCITATORY_FRACTION
+    Hed = alpha_over_tau_e / (1j * w + alpha_over_tau_e * Fe)
+    Heid = gei * Fe * Fi / (1 + gei * Fe * Fi)
+    return a * Hed + (1 - a) / 2 * Hid + (1 - a) / 2 * Heid
+
+
+def _scalar_filter(value, device, name):
+    """Return ``value`` as one complex128 scalar on ``device``, or None."""
+    if value is None:
+        return None
+    if torch.as_tensor(value).numel() != 1:
+        raise ValueError(f"{name} must be one complex scalar per frequency")
+    return torch.as_tensor(value, dtype=torch.complex128, device=device).reshape(())
+
 
 def prepare_graph_torch(brain, parameters, w, use_smalleigs=True):
     """Step 1/4: prepare graph eigenpairs at angular frequency ``w`` in radians/second.
@@ -78,9 +105,11 @@ def prepare_local_response_torch(graph, parameters):
     """Step 2/4: prepare fixed local responses and denominator coefficients.
 
     Use the graph from step 1 and the subject's fitted SGM parameters. Return
-    analytical Fe_local, Htotal, and the graph data needed by step 3. Reuse
-    this result only while the graph and all fitted parameters remain fixed.
-    The learned Fe_graph never replaces Fe_local in these local terms.
+    the analytical excitatory kernel ``Fe_analytical``, the frozen local terms that
+    ``local_response`` needs, the analytical ``Htotal``, and the graph data
+    needed by step 3. Reuse this result only while the graph and all fitted
+    parameters remain fixed. A graph filter never enters the local terms, and
+    a local filter is passed to step 3 separately.
     """
     device = graph["eigenvalues"].device
     for name in ("alpha", "speed"):
@@ -97,40 +126,45 @@ def prepare_local_response_torch(graph, parameters):
     tauC, alpha = params["tauC"], params["alpha"]
     w = graph["w"]
 
-    a = 0.5  # Fraction of signal at a node that is recurrent excitatory.
-
-    # Analytical local excitatory filter; it remains unchanged in the MLP experiment.
-    Fe_local = (1 / tau_e**2) / (1j * w + 1 / tau_e) ** 2
+    # Analytical excitatory kernel: a shape-2 gamma kernel with scale tau_e.
+    Fe_analytical = gamma_kernel(w, 2, tau_e)
     Fi = (gii / tau_i**2) / (1j * w + 1 / tau_i) ** 2
-    Hed = (alpha / tau_e) / (1j * w + alpha / tau_e * Fe_local)
     Hid = (alpha / tau_i) / (1j * w + alpha / tau_i * Fi)
-    Heid = gei * Fe_local * Fi / (1 + gei * Fe_local * Fi)
-    Htotal = a * Hed + (1 - a) / 2 * Hid + (1 - a) / 2 * Heid
+    alpha_over_tau_e = alpha / tau_e
+    Htotal = local_response(Fe_analytical, Fi, Hid, gei, alpha_over_tau_e, w)
 
-    return {"Fe_local": Fe_local, "Htotal": Htotal,
+    return {"Fe_analytical": Fe_analytical, "Fi": Fi, "Hid": Hid, "gei": gei,
+            "alpha_over_tau_e": alpha_over_tau_e, "Htotal": Htotal,
             "tauC_over_alpha": tauC / alpha, "alpha_over_tauC": alpha / tauC,
             "w": w, "eigenvalues": graph["eigenvalues"],
             "eigenvectors": graph["eigenvectors"], "K": graph["K"]}
 
 
-def evaluate_spectral_response_torch(response, Fe_graph=None):
+def evaluate_spectral_response_torch(response, Fe_graph=None, Fe_local=None):
     """Step 3/4: evaluate modal responses and regional spectra without FC.
 
     Use the fixed terms from step 2 at one frequency or a frequency batch.
-    Fe_graph supplies the shared learned filter; None uses analytical Fe_local.
-    Return modal responses [..., N] and regional spectra [..., N]. Gradients
-    pass through Fe_graph. The denominator floor uses all eigenvalues at each
-    frequency before selecting readout modes.
+    The two targets are independent. ``Fe_graph`` replaces the excitatory
+    kernel in the graph term; None uses the analytical kernel. ``Fe_local``
+    replaces it in ``Hed`` and ``Heid``; None uses the cached analytical
+    ``Htotal``. Return modal responses [..., N] and regional spectra [..., N].
+    Gradients pass through both. The denominator floor uses all eigenvalues at
+    each frequency before selecting readout modes.
     """
-    value = response["Fe_local"] if Fe_graph is None else torch.as_tensor(
+    value = response["Fe_analytical"] if Fe_graph is None else torch.as_tensor(
         Fe_graph, dtype=torch.complex128, device=response["eigenvalues"].device)
+    Htotal = response["Htotal"] if Fe_local is None else local_response(
+        torch.as_tensor(Fe_local, dtype=torch.complex128,
+                        device=response["eigenvalues"].device),
+        response["Fi"], response["Hid"], response["gei"],
+        response["alpha_over_tau_e"], response["w"])
     q1 = response["tauC_over_alpha"][..., None] * (
         1j * response["w"][..., None]
         + response["alpha_over_tauC"][..., None] * value[..., None]
         * response["eigenvalues"])
     threshold = 0.05 * q1.abs().amax(dim=-1, keepdim=True)
     q1 = torch.maximum(q1.abs(), threshold) * torch.exp(1j * torch.angle(q1))
-    frequency_response = response["Htotal"][..., None] / q1
+    frequency_response = Htotal[..., None] / q1
     K = response["K"]
     model_out = (response["eigenvectors"][..., :, 1:K]
                  * frequency_response[..., None, 1:K]).sum(dim=-1)
@@ -152,20 +186,22 @@ def compute_fc_torch(graph, frequency_response, model_out):
     return inverse_denominator @ FCmodel @ inverse_denominator
 
 
-def evaluate_response_torch(graph, parameters, Fe_graph=None, *, compute_fc=True):
+def evaluate_response_torch(
+    graph, parameters, Fe_graph=None, *, Fe_local=None, compute_fc=True
+):
     """Compose steps 2–4 using a graph already prepared in step 1.
 
     Return the historical five outputs: modal response, eigenvalues,
-    eigenvectors, regional response, and FC. With compute_fc=False, omit
-    step 4 and return None in the FC position.
+    eigenvectors, regional response, and FC. ``Fe_graph`` and ``Fe_local`` are
+    optional scalar kernels for the graph and local targets. With
+    compute_fc=False, omit step 4 and return None in the FC position.
     """
     response = prepare_local_response_torch(graph, parameters)
-    if Fe_graph is not None and torch.as_tensor(Fe_graph).numel() != 1:
-        raise ValueError("Fe_graph must be one complex scalar per frequency")
-    if Fe_graph is not None:
-        Fe_graph = torch.as_tensor(Fe_graph, dtype=torch.complex128,
-                                   device=graph["eigenvalues"].device).reshape(())
-    frequency_response, model_out = evaluate_spectral_response_torch(response, Fe_graph)
+    device = graph["eigenvalues"].device
+    Fe_graph = _scalar_filter(Fe_graph, device, "Fe_graph")
+    Fe_local = _scalar_filter(Fe_local, device, "Fe_local")
+    frequency_response, model_out = evaluate_spectral_response_torch(
+        response, Fe_graph, Fe_local)
     FCmodel = compute_fc_torch(graph, frequency_response, model_out) if compute_fc else None
     return frequency_response, graph["eigenvalues"], graph["eigenvectors"], model_out, FCmodel
 

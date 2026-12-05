@@ -92,7 +92,7 @@ def test_seeded_fit_matches_pre_reorganization_trace(reference_cache, monkeypatc
             })
             return result
 
-    monkeypatch.setattr("spectrome.mlp.training.training.FeGraphMLP", capture_model)
+    monkeypatch.setattr("spectrome.filters.mlp.FeGraphMLP", capture_model)
     monkeypatch.setattr(torch.optim, "Adam", RecordingAdam)
     model, history = train_filter(
         training, reference_cache["omega"],

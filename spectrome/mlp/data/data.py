@@ -10,7 +10,7 @@ import torch
 from spectrome.forward import network_transfer_torch as nt
 from ..spectra import transform_spectra
 from .helpers import (
-    validate_brain_matrices, validate_frequencies, validate_observations,
+    forward_source_sha256, validate_brain_matrices, validate_frequencies, validate_observations,
     validate_parameters, validate_prepared_graph, validate_subject_metadata,
 )
 
@@ -178,7 +178,7 @@ def generate_training_data(subjects=None, frequencies_hz=None,
         "omega": 2 * torch.pi * frequencies,
         "preprocessing_id": preprocessing_id,
         "use_smalleigs": use_smalleigs,
-        "forward_sha256": hashlib.sha256(Path(nt.__file__).read_bytes()).hexdigest(),
+        "forward_sha256": forward_source_sha256(),
         "subjects": records,
     }
     output_path = Path(output_path)

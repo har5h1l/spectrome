@@ -15,6 +15,8 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import torch
 
+from spectrome.filters import normalize_config
+
 from ..spectra import SCORING_ID
 from ..data.data import generate_training_data
 from ..data.helpers import validate_training_cache
@@ -27,26 +29,38 @@ DEFAULT_PARAMETERS = {
 }
 
 
+# A filters run names its filters instead of the flat MLP settings.
+FILTERS_PARAMETERS = {"filters", "epochs", "learning_rate", "seed"}
+
+
 # Fit and protocol validation
 
 
 def validate_fit_settings(model_config, training_config):
-    """Check all settings before creating a model or starting any fit."""
-    if set(model_config) not in ({"hidden_sizes", "omega_scale", "activation"},
-                                  {"hidden_sizes", "omega_scale", "activation", "tau_e_conditioned"}):
+    """Check all settings before creating a model or starting any fit.
+
+    ``model_config`` is the legacy flat MLP form or a ``filters`` config. For a
+    ``filters`` config this checks structure only; each filter checks its own
+    values when built.
+    """
+    if "filters" in model_config:
+        normalize_config(model_config)
+    elif set(model_config) not in ({"hidden_sizes", "omega_scale", "activation"},
+                                    {"hidden_sizes", "omega_scale", "activation", "tau_e_conditioned"}):
         raise ValueError("model_config must specify hidden_sizes, omega_scale, activation, and optional tau_e_conditioned")
     if not isinstance(model_config.get("tau_e_conditioned", False), bool):
         raise ValueError("tau_e_conditioned must be a boolean")
     if set(training_config) != {"epochs", "learning_rate", "seed"}:
         raise ValueError("training_config must specify epochs, learning_rate, and seed")
-    widths = model_config["hidden_sizes"]
-    if not widths or any(isinstance(size, bool) or not isinstance(size, int) or size < 1
-                         for size in widths):
-        raise ValueError("hidden_sizes must contain positive integer widths")
-    if model_config["activation"] not in {"tanh", "sigmoid"}:
-        raise ValueError("activation must be tanh or sigmoid")
-    if not 0 < float(model_config["omega_scale"]) < math.inf:
-        raise ValueError("omega_scale must be finite and positive (rad/s)")
+    if "filters" not in model_config:
+        widths = model_config["hidden_sizes"]
+        if not widths or any(isinstance(size, bool) or not isinstance(size, int) or size < 1
+                             for size in widths):
+            raise ValueError("hidden_sizes must contain positive integer widths")
+        if model_config["activation"] not in {"tanh", "sigmoid"}:
+            raise ValueError("activation must be tanh or sigmoid")
+        if not 0 < float(model_config["omega_scale"]) < math.inf:
+            raise ValueError("omega_scale must be finite and positive (rad/s)")
     epochs = training_config["epochs"]
     if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 1:
         raise ValueError("epochs must be a positive integer")
@@ -126,6 +140,16 @@ def validate_run_inputs(parameters, preparation, cache_source, protocol, *, trai
     """Normalize settings and reject conflicting data or protocol inputs."""
     if cache_source is not None and any(value is not None for value in preparation.values()):
         raise ValueError("cache_source cannot be combined with data preparation inputs")
+    if "filters" in parameters:
+        if protocol is not None:
+            raise ValueError("Nested cross-validation does not support filters configs")
+        if training_runs_path is not None:
+            raise ValueError("training_runs_path requires a nested protocol")
+        validate_fit_settings(
+            {"filters": parameters["filters"]},
+            {key: parameters[key] for key in ("epochs", "learning_rate", "seed")},
+        )
+        return parameters, protocol
     parameters = {"tau_e_conditioned": False, **parameters,
                   "hidden_sizes": tuple(parameters["hidden_sizes"])}
     if not isinstance(parameters["tau_e_conditioned"], bool):
@@ -187,6 +211,7 @@ def parse_run_arguments(argv=None):
     """Require explicit protocol, cache, and output paths for a nested launch."""
     import argparse
     parser = argparse.ArgumentParser(description="Run a fixed batch or one explicit nested evaluation.")
+    parser.add_argument("--queue", type=Path, help="Fixed-run batch JSON file instead of training_runs.json")
     parser.add_argument("--protocol", type=Path, help="Nested protocol JSON file")
     parser.add_argument("--cache-source", type=Path, help="Verified version-2 cohort cache")
     parser.add_argument("--run-dir", type=Path, help="New output directory; existing folders are refused")
@@ -195,6 +220,8 @@ def parse_run_arguments(argv=None):
     if arguments.protocol is None:
         if any((arguments.cache_source, arguments.run_dir, arguments.training_runs_path)):
             parser.error("--protocol is required with nested-run arguments")
+    elif arguments.queue is not None:
+        parser.error("--queue cannot be combined with --protocol")
     elif arguments.cache_source is None or arguments.run_dir is None:
         parser.error("--protocol requires --cache-source and --run-dir")
     return arguments
@@ -271,6 +298,16 @@ def queue_run_directory(experiment, root, seen):
     return directory
 
 
+def _entry_cache_source(experiment):
+    """Return the entry's optional verified cache, so a batch can share one cache."""
+    if "cache_source" not in experiment:
+        return {}
+    cache_source = Path(experiment["cache_source"]).resolve()
+    if not cache_source.is_file():
+        raise FileNotFoundError(f"Queue cache is missing: {cache_source}")
+    return {"cache_source": cache_source}
+
+
 def queue_run_arguments(experiment, directory, config_path=None):
     """Validate one queue entry and build arguments for run_experiment()."""
     if experiment.get("evaluation") == "nested_cross_validation":
@@ -280,6 +317,10 @@ def queue_run_arguments(experiment, directory, config_path=None):
         protocol = resolve_nested_protocol(experiment["protocol"], config_path)
         return {"cache_source": cache_source, "protocol": protocol}
     parameters = experiment["parameters"]
+    if "filters" in parameters:
+        if set(parameters) != FILTERS_PARAMETERS:
+            raise ValueError(f"A filters entry specifies exactly {sorted(FILTERS_PARAMETERS)} for {directory.name}")
+        return {**parameters, **_entry_cache_source(experiment)}
     legacy_keys = set(DEFAULT_PARAMETERS) - {"tau_e_conditioned"}
     if set(parameters) not in (legacy_keys, set(DEFAULT_PARAMETERS)):
         raise ValueError(f"Specify exactly {tuple(DEFAULT_PARAMETERS)} (tau_e_conditioned may be omitted for legacy entries) for {directory.name}")
@@ -501,10 +542,11 @@ def runtime_metadata(repo):
 
 
 def source_hashes(repo):
-    """Hash the implementation and all Python forward-model sources."""
+    """Hash the training code, the forward model and the filter sources."""
     paths = sorted({
         *Path(repo, "spectrome/mlp").rglob("*.py"),
         *Path(repo, "spectrome/forward").rglob("*.py"),
+        *Path(repo, "spectrome/filters").rglob("*.py"),
     })
     return {
         str(path.relative_to(repo)): hashlib.sha256(path.read_bytes()).hexdigest()
@@ -512,11 +554,17 @@ def source_hashes(repo):
     }
 
 
-def create_run_record(repo, *, hidden_sizes, omega_scale,
-                      activation, epochs, learning_rate, seed,
-                      tau_e_conditioned=False):
-    """Capture settings and provenance for a new fixed-configuration LOOCV run."""
+def create_run_record(repo, *, hidden_sizes=None, omega_scale=None,
+                      activation=None, epochs, learning_rate, seed,
+                      tau_e_conditioned=False, filters=None):
+    """Capture settings and provenance for a new fixed-configuration LOOCV run.
+
+    Give ``filters`` (the ``filters`` config) or the flat MLP settings.
+    """
     repo = Path(repo).resolve()
+    model_config = ({"filters": filters} if filters is not None else
+                    {"hidden_sizes": list(hidden_sizes), "omega_scale": float(omega_scale),
+                     "activation": activation, "tau_e_conditioned": tau_e_conditioned})
     record = {
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "status": "preparing",
@@ -524,10 +572,7 @@ def create_run_record(repo, *, hidden_sizes, omega_scale,
         "cache_path": "cache/cohort_training_v2.pt",
         "results_path": "results.pt",
         "checkpoint_dir": "checkpoints",
-        "model_config": {"hidden_sizes": list(hidden_sizes),
-                         "omega_scale": float(omega_scale),
-                         "activation": activation,
-                         "tau_e_conditioned": tau_e_conditioned},
+        "model_config": model_config,
         "training_config": {"epochs": epochs, "learning_rate": learning_rate,
                             "seed": seed, "optimizer": "Adam",
                             "device": "cpu", "dtype": "float64"},
@@ -582,7 +627,8 @@ def completed_run_matches(directory, arguments):
         model = {"activation": "tanh", "tau_e_conditioned": False,
                  **config.get("model_config", {})}
         saved = {**model, **config.get("training_config", {})}
-        expected = {"tau_e_conditioned": False, **arguments}
+        expected = {"tau_e_conditioned": False,
+                    **{key: value for key, value in arguments.items() if key != "cache_source"}}
         if any(saved.get(key) != value for key, value in expected.items()):
             raise ValueError(f"Completed run settings differ from the queue: {directory}")
         from ..analysis.helpers import load_loocv_run
@@ -732,7 +778,7 @@ def save_nested_fold(output_dir, result, outer, inner_splits, selected,
         "source_sha256": result["source_sha256"],
         "state_dict": {
             name: value.detach().cpu().clone()
-            for name, value in model.state_dict().items()
+            for name, value in model.checkpoint_state_dict().items()
         },
     }
     save_checkpoint(output_dir / checkpoint_path, checkpoint)

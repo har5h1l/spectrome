@@ -32,7 +32,7 @@ def collect_source_hashes(root=ROOT):
         "spectrome/notebooks/individualC_optP.mat", "spectrome/tests/test_historical_torch_parity.py",
         "spectrome/tests/historical_evidence.py",
     }
-    for folder in ("spectrome/forward", "spectrome/mlp"):
+    for folder in ("spectrome/forward", "spectrome/filters", "spectrome/mlp"):
         files.update(
             path.relative_to(root).as_posix()
             for path in (root / folder).rglob("*.py")

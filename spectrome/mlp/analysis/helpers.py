@@ -9,9 +9,10 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from spectrome.filters import build_filters
+
 from ..data.data import prepare_spectral_subject
 from ..data.helpers import validate_training_cache
-from ..model import FeGraphMLP
 from ..spectra import SCORING_ID, evaluate_filter, transform_spectra
 from ..training.helpers import (
     inner_split_seed, make_inner_splits, make_outer_splits, load_checkpoint,
@@ -187,8 +188,8 @@ def load_nested_run(run_dir, config=None, *, require_complete=False):
                 or predictions.get("selected_candidate_id") != outer["selected_candidate_id"]
                 or set(predictions.get("subject_predictions", {})) != set(outer["test_subject_ids"])):
             raise ValueError("Saved outer predictions do not match the test fold")
-        model = FeGraphMLP(**checkpoint["model_config"])
-        model.load_state_dict(checkpoint["state_dict"])
+        model = build_filters(checkpoint["model_config"], cache["omega"])
+        model.load_checkpoint_state_dict(checkpoint["state_dict"])
         replayed = evaluate_filter(
             model, [prepared[value] for value in outer["test_subject_ids"]], cache["omega"]
         )
@@ -279,9 +280,13 @@ def validate_loocv_results(results, cache):
 @torch.no_grad()
 def verify_loocv_checkpoints(run_dir, results, cache, config):
     """Reject missing weights or predictions that do not match their saved model."""
-    model_defaults = {"activation": "tanh", "tau_e_conditioned": False}
-    model_config = {**model_defaults, **results["model_config"]}
-    saved_model_config = {**model_defaults, **config["model_config"]}
+    def with_defaults(model_config):
+        # Old flat configs may omit these; a filters config has no flat keys.
+        return (model_config if "filters" in model_config
+                else {"activation": "tanh", "tau_e_conditioned": False, **model_config})
+
+    model_config = with_defaults(results["model_config"])
+    saved_model_config = with_defaults(config["model_config"])
     if model_config != saved_model_config:
         raise ValueError("LOOCV model settings differ from config.json")
     for key in ("epochs", "learning_rate", "seed"):
@@ -299,11 +304,11 @@ def verify_loocv_checkpoints(run_dir, results, cache, config):
             "forward_sha256": results["forward_sha256"],
             "preprocessing_id": results["preprocessing_id"],
         }
-        checkpoint_model = {**model_defaults, **checkpoint["model_config"]}
+        checkpoint_model = with_defaults(checkpoint["model_config"])
         if checkpoint_model != model_config or any(checkpoint.get(k) != v for k, v in expected.items()):
             raise ValueError("LOOCV checkpoint settings differ from the saved fold")
-        model = FeGraphMLP(**model_config)
-        model.load_state_dict(checkpoint["state_dict"])
+        model = build_filters(model_config, cache["omega"])
+        model.load_checkpoint_state_dict(checkpoint["state_dict"])
         replay = evaluate_filter(model, [subjects[fold["held_out_subject_id"]]], cache["omega"])[0]
         for key in ("analytical_prediction", "learned_prediction", "Fe_graph"):
             if (fold[key].shape != replay[key].shape

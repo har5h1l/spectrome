@@ -1,24 +1,36 @@
-# Shared graph-filter MLP
+# Shared graph-filter training
 
-By default the MLP maps normalized angular frequency to one shared complex
+This package trains the filters in `spectrome/filters/`: the MLP, gamma and
+per-bin filters. By default the MLP maps normalized angular frequency to one shared complex
 graph filter. Fixed LOOCV runs can set `tau_e_conditioned: true` to also
 supply each subject's fixed `tau_e`, scaled by 0.01 seconds, at every
 frequency. All subjects in a fold use the same learned weights. The
 resulting graph filter depends on the subject's supplied `tau_e`.
 The analytical local filter and seven fitted SGM parameters remain fixed.
-The SGM equations live in `spectrome/forward/`.
+The SGM equations live in `spectrome/forward/`. There, `evaluate_response_torch`
+takes optional `Fe_graph` and `Fe_local` kernels, one complex scalar per
+frequency. `Fe_graph` replaces the excitatory kernel in the graph term and
+`Fe_local` replaces it in `Hed` and `Heid`; None keeps the analytical kernel.
+Each target falls back to the analytical kernel on its own. The analytical
+kernel is the shape-2 case of `gamma_kernel`, which lives in
+`spectrome/filters/gamma.py`. Saved runs use only `Fe_graph`. Editing the
+forward file or `spectrome/filters/gamma.py` changes the hash stored in new
+caches, so those caches must be rebuilt.
+
+The filters themselves live in the top-level `spectrome/filters/` package,
+which imports nothing else from the repository. This package trains them.
 
 ## Code layout
 
 ```text
 mlp/
-  model.py                     PyTorch MLP
+  model.py                     re-exports FeGraphMLP from spectrome/filters/mlp.py
   spectra.py                   spectral prediction, correlation, and scoring
   data/
     data.py                    cohort loading and forward-input preparation
     helpers.py                 input and cache checks
   training/
-    training.py                train_filter(): fit one model
+    training.py                train_filter(): fit one FilterSet
     loocv.py                   run_loocv(): leave-one-out loop
     nested_cv.py               nested selection and outer refitting
     run.py                     one experiment or a declared batch
@@ -31,6 +43,35 @@ mlp/
     loocv_statistics.py        saved-run ranking and baseline snapshots
     helpers.py                 loading, verification, and shared utilities
 ```
+
+```text
+filters/                       spectrome/filters/, not under mlp/
+  common.py                    filter contract, FilterSet, build_filters, config forms
+  gamma.py                     gamma_kernel and GammaFilter (learn tau, gain, shape)
+  per_bin.py                   PerBinFilter: one free complex value per frequency bin
+  mlp.py                       FeGraphMLP
+```
+
+`build_filters(config, omega)` makes a `FilterSet` from either config form.
+The legacy flat form (`hidden_sizes`, `omega_scale`, `activation`,
+`tau_e_conditioned`) is read as `graph: mlp, local: analytical`. The new form is
+`{"filters": {"graph": {"type": ...}, "local": {"type": ...}}}` with types
+`analytical`, `gamma`, `per_bin` and `mlp`. A `FilterSet` saves checkpoints in
+the layout of its config form: legacy configs keep the `network.*` keys, new
+configs use `filters.<target>.<name>`, and `load_checkpoint_state_dict` reads
+both.
+
+A fixed LOOCV run takes either form. `run_experiment(..., filters={"graph": ...,
+"local": ...})` and a queue entry whose `parameters` are exactly `filters`,
+`epochs`, `learning_rate` and `seed` run a `filters` config; leave the flat MLP
+settings at their defaults. The run record stores `model_config:
+{"filters": ...}`, and the queue skips a completed run only if that config
+matches. A queue entry may add `cache_source` so several runs share one
+verified cache. `python -m spectrome.mlp.training.run --queue FILE` runs a
+batch from another JSON file; use a separate file for new runs, because the
+default queue re-verifies every saved run against the current forward hash
+and stops at the first one with an older cache. Nested cross-validation takes
+flat MLP candidates only.
 
 ## Data preparation and fitting
 

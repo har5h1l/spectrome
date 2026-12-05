@@ -9,10 +9,13 @@ torch = pytest.importorskip("torch")
 
 from spectrome.forward.network_transfer import network_transfer_local_alpha
 from spectrome.forward.runforward import run_local_coupling_forward
+from spectrome.filters.gamma import gamma_kernel
 from spectrome.forward.network_transfer_torch import (
     evaluate_response_torch,
+    local_response,
     network_transfer_local_alpha_torch,
     prepare_graph_torch,
+    prepare_local_response_torch,
     run_local_coupling_forward_torch,
 )
 
@@ -186,3 +189,85 @@ def test_prepared_graph_rejects_changed_parameters(name):
     parameters[name].mul_(0.75)
     with pytest.raises(ValueError, match=f"{name} differs from the prepared graph"):
         evaluate_response_torch(graph, parameters)
+
+
+def _old_fe(w=W, tau_e=PARAMETERS["tau_e"]):
+    """The analytical excitatory kernel as the code wrote it before gamma_kernel.
+
+    Parameters become float64 tensors before this expression runs in the model,
+    so the reference does the same.
+    """
+    tau_e = torch.as_tensor(tau_e, dtype=torch.float64)
+    return (1 / tau_e**2) / (1j * w + 1 / tau_e) ** 2
+
+
+def test_gamma_kernel_reproduces_analytical_fe():
+    w = torch.as_tensor(2 * np.pi * np.linspace(2, 45, 40), dtype=torch.float64)
+    actual = gamma_kernel(w, 2, PARAMETERS["tau_e"])
+    assert actual.dtype == torch.complex128
+    # A Python-integer shape is bit-identical to the original expression.
+    assert torch.equal(actual, _old_fe(w))
+    # A tensor shape takes the general power path and agrees to rounding.
+    tensor_shape = gamma_kernel(w, torch.tensor(2.0, dtype=torch.float64),
+                                PARAMETERS["tau_e"])
+    torch.testing.assert_close(tensor_shape, actual, atol=1e-12, rtol=1e-12)
+
+
+def test_gamma_kernel_gain_shape_and_time_constant():
+    w = torch.tensor([0.0, 100.0], dtype=torch.float64)
+    # Zero frequency: |F| = gain. Large omega: |F| ~ gain * (omega * scale)^-shape.
+    torch.testing.assert_close(gamma_kernel(w, 3.0, 0.01, gain=2.5)[0].abs(),
+                               torch.tensor(2.5, dtype=torch.float64))
+    expected = 2.5 * (1 + (100.0 * 0.01) ** 2) ** (-3.0 / 2)
+    torch.testing.assert_close(gamma_kernel(w, 3.0, 0.01, gain=2.5)[1].abs(),
+                               torch.tensor(expected, dtype=torch.float64))
+
+
+def test_local_response_reproduces_cached_htotal():
+    graph = prepare_graph_torch(_synthetic_brain(), PARAMETERS, W)
+    response = prepare_local_response_torch(graph, PARAMETERS)
+    actual = local_response(response["Fe_analytical"], response["Fi"], response["Hid"],
+                            response["gei"], response["alpha_over_tau_e"], response["w"])
+    torch.testing.assert_close(actual, response["Htotal"], atol=1e-14, rtol=1e-14)
+    # Independent local expression, as in test_replacement_changes_only_graph_response.
+    alpha, te, ti = PARAMETERS["alpha"], PARAMETERS["tau_e"], PARAMETERS["tau_i"]
+    gei, gii = PARAMETERS["gei"], PARAMETERS["gii"]
+    fe = _old_fe()
+    fi = (gii / ti**2) / (1j * W + 1 / ti) ** 2
+    expected = (0.5 * (alpha / te) / (1j * W + alpha / te * fe)
+                + 0.25 * (alpha / ti) / (1j * W + alpha / ti * fi)
+                + 0.25 * gei * fe * fi / (1 + gei * fe * fi))
+    torch.testing.assert_close(actual, torch.as_tensor(expected, dtype=torch.complex128))
+
+
+def test_explicit_analytical_fe_local_reproduces_default():
+    graph = prepare_graph_torch(_synthetic_brain(), PARAMETERS, W)
+    expected = evaluate_response_torch(graph, PARAMETERS)
+    fe = torch.as_tensor(_old_fe(), dtype=torch.complex128)
+    for actual in (evaluate_response_torch(graph, PARAMETERS, Fe_local=fe),
+                   evaluate_response_torch(graph, PARAMETERS, fe, Fe_local=fe)):
+        for value, reference in zip(actual, expected):
+            torch.testing.assert_close(value, reference, atol=1e-12, rtol=1e-12)
+
+
+def test_fe_local_changes_only_local_terms_and_carries_gradient():
+    graph = prepare_graph_torch(_synthetic_brain(), PARAMETERS, W)
+    baseline = evaluate_response_torch(graph, PARAMETERS)[0]
+    fe = torch.tensor(0.4 - 0.3j, dtype=torch.complex128)
+    changed = evaluate_response_torch(graph, PARAMETERS, Fe_local=fe)[0]
+    assert not torch.allclose(changed, baseline)
+    # The graph term still uses the analytical kernel, so the response ratio is
+    # the same for every mode: it scales by the local-terms ratio alone.
+    response = prepare_local_response_torch(graph, PARAMETERS)
+    local_ratio = local_response(
+        fe, response["Fi"], response["Hid"], response["gei"],
+        response["alpha_over_tau_e"], response["w"]) / response["Htotal"]
+    torch.testing.assert_close(changed / baseline, torch.full_like(changed, local_ratio.item()))
+
+    real = torch.tensor([0.4, -0.3], dtype=torch.float64, requires_grad=True)
+    out = evaluate_response_torch(graph, PARAMETERS,
+                                  Fe_local=torch.complex(real[0], real[1]))[3]
+    out.abs().sum().backward()
+    assert torch.isfinite(real.grad).all() and real.grad.abs().sum() > 0
+    with pytest.raises(ValueError, match="scalar"):
+        evaluate_response_torch(graph, PARAMETERS, Fe_local=torch.ones(6))

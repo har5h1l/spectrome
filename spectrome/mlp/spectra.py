@@ -4,6 +4,8 @@ The forward module owns the SGM equations. These functions select observed
 regions and apply the shared loss transformation.
 """
 
+from collections.abc import Mapping
+
 import torch
 from torch.nn import functional as F
 
@@ -12,31 +14,54 @@ from spectrome.forward import network_transfer_torch as nt
 SCORING_ID = "mean_regional_pearson_magnitude_conv5_sqrt_floor1e-12_frequency_demean_v1"
 
 
-def predict_spectra(subject, Fe_graph=None):
+def split_filters(filters):
+    """Return ``(Fe_graph, Fe_local)`` from None, a graph tensor, or a mapping.
+
+    A bare tensor is the graph filter, as every saved run used it. A mapping
+    has the optional keys ``graph`` and ``local``; a missing or None entry
+    keeps that target analytical.
+    """
+    if filters is None:
+        return None, None
+    if torch.is_tensor(filters):
+        return filters, None
+    if not isinstance(filters, Mapping) or set(filters) - {"graph", "local"}:
+        raise ValueError("filters must be a tensor or a mapping with keys graph and local")
+    return filters.get("graph"), filters.get("local")
+
+
+def predict_spectra(subject, filters=None):
     """Return raw complex regional response [R, F] without computing FC.
 
-    Prepared training subjects batch frequencies; raw cached subjects remain
-    supported. Only filter gradients are live in the prepared training path.
+    ``filters`` is None (analytical), a graph-filter tensor [F], or a mapping
+    ``{"graph": Fe or None, "local": Fe or None}`` of tensors [F]; see
+    ``split_filters``. Prepared training subjects batch frequencies; raw cached
+    subjects remain supported. Only filter gradients are live in the prepared
+    training path.
     """
+    Fe_graph, Fe_local = split_filters(filters)
     graphs = subject["graphs"]
-    if Fe_graph is not None and (not torch.is_tensor(Fe_graph)
-                                or Fe_graph.shape != (len(graphs),)):
-        raise ValueError("Fe_graph must be a tensor with shape [F]")
+    for name, value in (("graph", Fe_graph), ("local", Fe_local)):
+        if value is not None and (not torch.is_tensor(value) or value.shape != (len(graphs),)):
+            raise ValueError(f"The {name} filter must be a tensor with shape [F]")
+    given = [value for value in (Fe_graph, Fe_local) if value is not None]
     if "spectral_response" in subject:
         response = subject["spectral_response"]
-        device = response["eigenvalues"].device if Fe_graph is None else Fe_graph.device
+        device = given[0].device if given else response["eigenvalues"].device
         response = {key: value.to(device) if torch.is_tensor(value) else value
                     for key, value in response.items()}
-        _, output = nt.evaluate_spectral_response_torch(response, Fe_graph)
+        _, output = nt.evaluate_spectral_response_torch(response, Fe_graph, Fe_local)
         return output.T[subject["observed_regions"].to(device)]
-    device = graphs[0]["eigenvalues"].device if Fe_graph is None else Fe_graph.device
+    device = given[0].device if given else graphs[0]["eigenvalues"].device
     parameters = {name: value.to(device) for name, value in subject["parameters"].items()}
     predictions = []
     for index, stored_graph in enumerate(graphs):
         graph = {key: value.to(device) if torch.is_tensor(value) else value
                  for key, value in stored_graph.items()}
-        value = None if Fe_graph is None else Fe_graph[index]
-        predictions.append(nt.evaluate_response_torch(graph, parameters, value, compute_fc=False)[3])
+        graph_value = None if Fe_graph is None else Fe_graph[index]
+        local_value = None if Fe_local is None else Fe_local[index]
+        predictions.append(nt.evaluate_response_torch(
+            graph, parameters, graph_value, Fe_local=local_value, compute_fc=False)[3])
     return torch.stack(predictions, dim=-1)[subject["observed_regions"].to(device)]
 
 def transform_spectra(values):
@@ -67,38 +92,43 @@ def spectral_correlation(prediction, target, *, target_norm=None):
     return ((x * y).sum(dim=-1) / (xnorm * ynorm)).mean()
 
 
-def subject_correlation(subject, Fe_graph=None):
+def subject_correlation(subject, filters=None):
     """Score one prepared subject using its fixed transformed empirical target.
 
     prepare_spectral_subject supplies the transformed_target and target_norm.
-    Fe_graph selects learned graph propagation; None selects the analytical
-    baseline. Return mean regional correlation, preserving filter gradients.
+    ``filters`` selects learned filters as in ``predict_spectra``; None selects
+    the analytical baseline. Return mean regional correlation, preserving
+    filter gradients.
     """
     return spectral_correlation(
-        predict_spectra(subject, Fe_graph), subject["transformed_target"],
+        predict_spectra(subject, filters), subject["transformed_target"],
         target_norm=subject["target_norm"],
     )
 
 
 @torch.no_grad()
 def evaluate_filter(model, subjects, omega):
-    """Evaluate a fitted model for each caller-selected subject.
+    """Evaluate a fitted ``FilterSet`` for each caller-selected subject.
 
-    Compute the shared graph filter once, then score each supplied subject
-    independently against its measured spectrum. Return one record per subject,
-    in input order. Pass a one-subject list for LOOCV or a fold's subject list
-    for grouped validation or test evaluation.
+    Compute the shared filters once (once per subject when a filter reads
+    subject values), then score each supplied subject independently against its
+    measured spectrum. Return one record per subject, in input order. Pass a
+    one-subject list for LOOCV or a fold's subject list for grouped validation
+    or test evaluation. ``Fe_graph`` and ``Fe_local`` are None for a target left
+    analytical.
     """
     if not subjects:
         raise ValueError("subjects must not be empty")
     model.eval()
-    shared_filters = None if model.tau_e_conditioned else model(omega)
+    shared_filters = None if model.needs_context else model(omega)
     records = []
     for subject in subjects:
-        filters = (model(omega, subject["parameters"].get("tau_e"))
-                   if model.tau_e_conditioned else shared_filters)
-        if not torch.isfinite(filters.real).all() or not torch.isfinite(filters.imag).all():
-            raise ValueError("evaluate_filter received a nonfinite graph filter")
+        filters = (model(omega, subject["parameters"]) if model.needs_context
+                   else shared_filters)
+        for target, value in filters.items():
+            if value is not None and (not torch.isfinite(value.real).all()
+                                      or not torch.isfinite(value.imag).all()):
+                raise ValueError(f"evaluate_filter received a nonfinite {target} filter")
         analytical = predict_spectra(subject)
         learned = predict_spectra(subject, filters)
         analytical_score = spectral_correlation(
@@ -111,7 +141,10 @@ def evaluate_filter(model, subjects, omega):
             "subject_id": subject["subject_id"],
             "analytical_prediction": analytical.detach().cpu().clone(),
             "learned_prediction": learned.detach().cpu().clone(),
-            "Fe_graph": filters.detach().cpu().clone(),
+            "Fe_graph": (None if filters["graph"] is None
+                         else filters["graph"].detach().cpu().clone()),
+            "Fe_local": (None if filters["local"] is None
+                         else filters["local"].detach().cpu().clone()),
             "analytical_correlation": analytical_score,
             "learned_correlation": learned_score,
             "correlation_difference": learned_score - analytical_score,
