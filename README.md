@@ -1,81 +1,125 @@
-# Spectrome Repository
-[Xihe Xie](https://github.com/axiezai), [Megan J. Stanley](https://github.com/megstanley), & [Pablo F. Damasceno](https://github.com/pfdamasceno)
+# Spectrome Extension: Learning Spectral Graph Models
 
-[![DOI](https://zenodo.org/badge/217634383.svg)](https://zenodo.org/badge/latestdoi/217634383)
-[![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/Raj-Lab-UCSF/spectrome/master)
+**Harshil Shah**
 
-`Spectrome` is a combination of the words "spectrum" and "connectome". This package is the collection of codes that constructed the analysis for the publication ["Spectral graph theory of brain oscillations"](https://www.biorxiv.org/content/10.1101/589176v3).
+An extension of the Spectral Graph Model (SGM) investigating learnable spectral filters for modeling whole-brain neural dynamics.
 
-The spectral graph model (SGM) is a brain structure-function model that simulates brain activity power spectrum given a structural connectome. The model is linear, low-dimensional, and provides an analytical relationship between the brain's structural and functional patterns.
+## Overview
 
-## This fork: learned graph filters
+The Spectral Graph Model (SGM) provides a low-dimensional, analytical framework for predicting the brain's functional activity from its structural connectome. By combining spectral graph theory with a model of neural dynamics, the SGM relates the structural organization of the brain to its observed frequency spectra.
 
-This fork adds a differentiable PyTorch version of the SGM and trains learned
-replacements for its excitatory graph filter (an MLP, gamma and per-bin
-filters) on a 36-subject MEG cohort, scored by held-out spectral correlation
-against the analytical filter.
+This project investigates the extent to which the analytical components of the SGM can be generalized through machine learning while retaining its underlying graph-theoretic structure.
 
-| Folder | Contents |
-| --- | --- |
-| `spectrome/forward/network_transfer_torch.py` | Torch SGM equations with optional learned `Fe_graph` and `Fe_local` kernels |
-| `spectrome/filters/` | The filters: analytical, gamma, per-bin and MLP |
-| [`spectrome/learning/`](spectrome/learning/README.md) | Cohort preparation, LOOCV and nested training, analysis and statistics |
-| `configs/` | Run settings: `mlp_runs.json`, `filter_ladder_runs.json`, `nested_protocol.json` |
-| `results/` | Saved runs by filter family (Git-ignored except [`results/README.md`](results/README.md), the run index) |
-| `presentations/` | Dated slide decks and the results-packet builder |
+In particular, the research explores the following questions:
+
+- How much of the model's predictive performance is attributable to its analytical filter formulation?
+- Can learned spectral filters better capture empirical neural activity?
+- What are the trade-offs between analytical constraints, model expressivity, generalization, and interpretability?
+- How does predictive performance change as progressively fewer constraints are imposed on the filter?
+
+To investigate these questions, this repository extends the original SGM with a differentiable PyTorch implementation and a family of learnable frequency-domain filters.
+
+## Learned Spectral Graph Model
+
+The original SGM incorporates analytically defined filters governing local and graph-level neural dynamics.
+
+The differentiable implementation enables these components to be replaced with trainable functions while preserving the remaining mathematical structure of the model.
+
+The current experiments primarily investigate replacements for the excitatory graph filter, with the analytical local filter retained to isolate the effects of modifying the graph-level dynamics.
+
+### Filter architectures
+
+| Filter              | Description                                                     |
+| ------------------- | --------------------------------------------------------------- |
+| Analytical          | Original analytical SGM filter                                  |
+| Gamma               | Fixed-shape gamma filter with a learnable time constant         |
+| Gamma with gain     | Gamma filter with a learnable time constant and amplitude       |
+| Generalized Gamma   | Gamma filter with learnable time constant, shape, and amplitude |
+| MLP                 | Neural network parameterization of the frequency response       |
+| Free complex filter | Independently learnable complex values at each frequency bin    |
+
+These architectures provide different levels of flexibility, ranging from physiologically motivated analytical formulations to comparatively unconstrained learned representations.
+
+## Experimental Framework
+
+The models are evaluated using empirical magnetoencephalography (MEG) data from a cohort of 36 subjects.
+
+The experimental framework includes:
+
+- Differentiable implementation of the SGM forward equations.
+- Subject-level leave-one-out cross-validation.
+- Nested cross-validation protocols for model and hyperparameter selection.
+- Comparison of held-out spectral correlations across filter architectures.
+- Statistical analysis of paired subject-level performance.
+- Experiments investigating the effects of filter parameterization and model constraints.
+
+The objective is to evaluate both predictive performance and the implications of relaxing the analytical assumptions underlying the original model.
+
+## Repository Structure
+
+| Path                                                  | Description                                                                        |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `spectrome/forward/network_transfer_torch.py`         | Differentiable PyTorch implementation of the SGM forward model                     |
+| `spectrome/filters/`                                  | Analytical and learned filter architectures                                        |
+| [`spectrome/learning/`](spectrome/learning/README.md) | Data preparation, training, cross-validation, evaluation, and statistical analysis |
+| `configs/`                                            | Experimental configurations and training protocols                                 |
+| [`results/`](results/README.md)                       | Experiment index and locally generated results                                     |
+| `presentations/`                                      | Research presentations and results-packet generation                               |
+| `spectrome/notebooks/`                                | Examples and analyses from the original Spectrome implementation                   |
+| `spectrome/data/`                                     | Structural connectome and empirical MEG data                                       |
+
+## Installation
+
+Clone this repository and create the Conda environment:
 
 ```bash
-conda env create -f environment.yml && conda activate spectrome
+conda env create -f environment.yml
+conda activate spectrome
 pip install -e ".[dev]"
+```
+
+Run the test suite:
+
+```bash
 pytest -m "not slow"
 ```
 
-See the [learning guide](spectrome/learning/README.md) for running experiments
-and regenerating reports from saved runs.
+To update an existing environment:
 
-## Citation:
-The code in this repository is used for the analysis as shown in: 
- - Ashish Raj, Chang Cai, Xihe Xie, Eva Palacios, Julia Owen, Pratik Mukherjee, and Srikantan Nagarajan. “Spectral Graph Theory of Brain Oscillations.” Human Brain Mapping. https://doi.org/10.1002/hbm.24991.
+```bash
+conda env update -n spectrome -f environment.yml
+```
 
- - Xihe Xie, Chang Cai, Pablo Damasceno, Srikantan Nagarajan, and Ashish Raj. "Emergence of Canonical Functional Networks from the Structural Connectome." NeuroImage. https://doi.org/10.1016/j.neuroimage.2021.118190.
+See the [learning and experimentation guide](spectrome/learning/README.md) for instructions on running training experiments, evaluating models, and reproducing analyses.
 
+## Original Spectrome Repository
 
-Code citation: Xihe Xie, Megan J. Stanley, & Pablo F. Damasceno. (2019, November 7). Raj-Lab-UCSF/spectrome: Spectral Graph Model of Connectomes (Version 0.15). Zenodo. http://doi.org/10.5281/zenodo.3532497
+This repository is a research extension and fork of [Raj-Lab-UCSF/spectrome](https://github.com/Raj-Lab-UCSF/spectrome), originally developed by:
 
-## Abstract:
-The relationship between the brain’s structural wiring and the functional patterns of neural activity is of fundamental interest in computational neuroscience. We examine a hierarchical, linear graph spectral model of brain activity at mesoscopic and macroscopic scales. The model formulation yields an elegant closed-form solution for the structure-function problem, specified by the graph spectrum of the structural connectome’s Laplacian, with simple, universal rules of dynamics specified by a minimal set of global parameters. The resulting parsimonious and analytical solution stands in contrast to complex numerical simulations of high dimensional coupled non-linear neural field models. This spectral graph model accurately predicts spatial and spectral features of neural oscillatory activity across the brain and was successful in simultaneously reproducing empirically observed spatial and spectral patterns of alpha-band (8-12 Hz) and beta-band (15-30Hz) activity estimated from source localized scalp magneto-encephalography (MEG). This spectral graph model demonstrates that certain brain oscillations are emergent properties of the graph structure of the structural connectome and provides important insights towards understanding the fundamental relationship between network topology and macroscopic whole-brain dynamics.
+- [Xihe Xie](https://github.com/axiezai)
+- [Megan J. Stanley](https://github.com/megstanley)
+- [Pablo F. Damasceno](https://github.com/pfdamasceno)
 
-## Set-up:
+The name *Spectrome* combines the words *spectrum* and *connectome*. The original package implements the Spectral Graph Model, a hierarchical, linear model of brain activity that uses the graph spectrum of the structural connectome to predict macroscopic neural oscillations.
 
-To avoid going through the hustles of setting up a `conda` environment, you can simply click on the `Binder` badge above and run the Jupyter notebooks through a docker image on the cloud.
+The model provides an analytical relationship between brain structure and function using a small number of global parameters, offering an alternative to high-dimensional numerical simulations of neural dynamics.
 
----
-First clone the environment to your computer, either download this repo as a `.zip` file or `git clone https://github.com/Raj-Lab-UCSF/spectrome.git`.
+The original implementation, data, and example notebooks form the foundation of the research presented in this fork.
 
-Set up a [conda environment](https://docs.conda.io/projects/conda/en/latest/user-guide/getting-started.html) if you do not have all the packages/compatible versions. The list of dependencies is listed in `environment.yml`.
+### Original Publications
 
-Set-up environment using conda, detailed instructions can be found [here](https://docs.conda.io/projects/conda/en/latest/user-guide/tasks/manage-environments.html). Or after cloning this repository, go to the repo by typing `cd spectrome` and then typing:
-`conda env create -f environment.yml`
+1. Ashish Raj, Chang Cai, Xihe Xie, Eva Palacios, Julia Owen, Pratik Mukherjee, and Srikantan Nagarajan. **Spectral Graph Theory of Brain Oscillations.** *Human Brain Mapping*, 2020.
 
-If conda complains about not finding packages/libraries, make sure `conda-forge` is in the list of channels being searched by `conda`.
-You may add `conda-forge` to your list of channels with the command: `conda config --add channels conda-forge`.
+   [Published paper](https://doi.org/10.1002/hbm.24991) · [Preprint](https://www.biorxiv.org/content/10.1101/589176v3)
 
-The default name of the environment is `spectrome`, activate the environment with `source activate spectrome`, and deactivate with `source deactivate` or `conda deactivate`.
+2. Xihe Xie, Chang Cai, Pablo Damasceno, Srikantan Nagarajan, and Ashish Raj. **Emergence of Canonical Functional Networks from the Structural Connectome.** *NeuroImage*, 2021.
 
-The environment includes PyTorch for the differentiable forward model and pytest
-for the checks. To update an existing environment after dependency changes, run
-`conda env update -n spectrome -f environment.yml`, then `conda activate spectrome`.
+   [Published paper](https://doi.org/10.1016/j.neuroimage.2021.118190)
 
-To import `spectrome` from anywhere, install it in editable mode from the repository root with `pip install -e ".[dev]"`. Alternatively, add its path to your PYTHONPATH. For instance, if you downloaded `spectrome` to `~/Documents/spectrome` do `export PYTHONPATH=$PYTHONPATH:~/Documents/spectrome`. You may have to restart your terminal to make sure this change takes effect.
+### Original Software Citation
 
-After completing the set-up for conda environment and `spectrome` path, you may go to the `spectrome` folder and type `jupyter notebook` or `jupyter lab` in your terminal to run the Jupyter notebooks.
+Xihe Xie, Megan J. Stanley, & Pablo F. Damasceno. (2019). *Raj-Lab-UCSF/spectrome: Spectral Graph Model of Connectomes* (Version 0.15). Zenodo.
 
-## Files:
- - `../spectrome/notebooks`: contains three jupyter notebooks, `run_model_example.ipynb` is the basic simulation of frequency spectrums with default parameters for the HCP template connectome. `SGM_frequency_responses` looks at the eigenvalues and their frequency responses, and `reproduce_MEG_spectra.ipynb` shows an example of the spectral graph model recapitulating empirical MEG spectra with optimized parameters.
+[https://doi.org/10.5281/zenodo.3532497](https://doi.org/10.5281/zenodo.3532497)
 
- - `../spectrome/data`: contains intermediate data.
-    - `mean80_fibercount/length.csv`: HCP template connectome and distance matrix.
-    - The following `.mat` files come from Matlab structs, `..['output']['param']` are the fields for the optimized parameters, other fields are other outputs from the optimization algorith.
-        - `SCFC_opparam_individual.mat`: individual subject's connectivity matrices (N = 36).
-        - `SCFC_opparam_HCP.mat`: optimized model parameters for the HCP connectome.
-    - `freqMEGdata_8002-101.h5`: one example source localized MEG spectrum. Dictionary with region names attached to each column (keys).
+Please cite the original publications and software when using the underlying Spectral Graph Model.
