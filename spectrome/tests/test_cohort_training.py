@@ -10,13 +10,13 @@ torch = pytest.importorskip("torch")
 
 from spectrome.tests.test_historical_torch_parity import DATA, FREQS, prepared_brain
 from spectrome.forward.network_transfer import network_transfer_local_alpha
-from spectrome.mlp import spectra
-from spectrome.mlp.data import data
-from spectrome.mlp.data import generate_training_data, prepare_spectral_subject
-from spectrome.mlp.model import FeGraphMLP
-from spectrome.mlp.spectra import predict_spectra
-from spectrome.mlp.training.loocv import run_loocv
-from spectrome.mlp.training.helpers import load_fold_checkpoint
+from spectrome.learning import spectra
+from spectrome.learning.data import data
+from spectrome.learning.data import generate_training_data, prepare_spectral_subject
+from spectrome.filters.mlp import FeGraphMLP
+from spectrome.learning.spectra import predict_spectra
+from spectrome.learning.training.loocv import run_loocv
+from spectrome.learning.training.records import load_fold_checkpoint
 
 
 @pytest.fixture(scope="module")
@@ -92,6 +92,7 @@ def test_generate_training_data_calls_cohort_preparation(records, monkeypatch, t
     assert cache["preprocessing_id"] == data.COHORT_PREPROCESSING_ID
 
 
+@pytest.mark.slow
 def test_full_default_cache_and_chronological_analytical_baseline(tmp_path):
     path = tmp_path / "full_data.pt"
     generate_training_data(output_path=path)

@@ -99,6 +99,31 @@ def normalize_config(config):
     return targets
 
 
+def _filter_label(options):
+    kind = options["type"]
+    if kind == "gamma":
+        order = ("tau", "gain", "shape")
+        learned = ", ".join(("τ" if name == "tau" else name)
+                            for name in order if name in options.get("learn", ()))
+        return f"Gamma ({learned})"
+    return {"mlp": "MLP", "per_bin": "Per-bin", "analytical": "Analytical"}[kind]
+
+
+def display_name(config):
+    """Short plot and report label for the learned filter in either config form.
+
+    The graph filter names the model; a learned local filter alone is labelled
+    with "local". Example: ``Gamma (τ, gain)``.
+    """
+    targets = normalize_config(config)
+    if targets["graph"]["type"] != "analytical":
+        label = _filter_label(targets["graph"])
+        if targets["local"]["type"] != "analytical":
+            label += f" + {_filter_label(targets['local'])} local"
+        return label
+    return f"{_filter_label(targets['local'])} local"
+
+
 def build_filters(config, omega=None):
     """Build a ``FilterSet`` from either config form.
 

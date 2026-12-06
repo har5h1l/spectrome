@@ -12,10 +12,10 @@ torch = pytest.importorskip("torch")
 
 from spectrome.tests.test_historical_torch_parity import DATA, FREQS, prepared_brain, transformed_spectra
 from spectrome.forward.network_transfer_torch import run_local_coupling_forward_torch
-from spectrome.mlp.model import FeGraphMLP
-from spectrome.mlp.data import generate_training_data
-from spectrome.mlp.spectra import predict_spectra, spectral_correlation, transform_spectra
-from spectrome.mlp.training.loocv import run_loocv
+from spectrome.filters.mlp import FeGraphMLP
+from spectrome.learning.data import generate_training_data
+from spectrome.learning.spectra import predict_spectra, spectral_correlation, transform_spectra
+from spectrome.learning.training.loocv import run_loocv
 
 
 @pytest.fixture(scope="module")

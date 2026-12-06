@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spectrome"
+version = "0.1.0"
+description = "Spectral graph model of brain activity, with learned graph and local filters"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    # The legacy deepdish dependency requires NumPy < 2.
+    "numpy>=1.26,<2",
+    "scipy>=1.11",
+    "matplotlib>=3.7",
+    "pandas>=2.1",
+    "scikit-learn>=1.3",
+    "nitime",
+    "deepdish==0.3.7",
+    "torch>=2.2,<3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9", "ruff"]
+
+[tool.setuptools.packages.find]
+include = ["spectrome*"]
+
+[tool.setuptools.package-data]
+spectrome = ["data/*.mat", "data/*.h5", "data/*.csv"]
+
+[tool.pytest.ini_options]
+testpaths = ["spectrome/tests"]
+addopts = "-p no:cacheprovider"
+markers = [
+    "slow: reads the full cohort or saved local results; skipped in CI with -m 'not slow'",
+]
+filterwarnings = ["ignore::DeprecationWarning:matplotlib.*"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = ["*.ipynb", "presentations", "reference", "results", "agent_docs", "tmp"]
+
+[tool.ruff.lint]
+# Pyflakes catches unused imports, undefined names and similar real errors.
+select = ["F"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests import after pytest.importorskip("torch") and import shared fixtures.
+"spectrome/tests/*" = ["E402", "F811"]  # imported pytest fixtures shadow as arguments
+"**/__init__.py" = ["F401", "F403"]
+# Upstream spectrome modules, not changed by this fork. Some have real undefined
+# names (inverse/cost.py, read/data_reader.py, preprocess/preprocess.py); fix
+# them in their own change before linting them.
+"spectrome/{preprocess,read,utils,inverse}/*" = ["F"]
+"spectrome/forward/{eigenmode,laplacian,network_transfer}.py" = ["F"]
+"spectrome/tests/test_preprocess.py" = ["F"]

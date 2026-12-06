@@ -1,0 +1,232 @@
+{
+  "snapshot_id": "2026-11-15-runs-0-19",
+  "run_ids": [
+    "basic_mlp_18",
+    "basic_mlp_19",
+    "basic_mlp_13",
+    "basic_mlp_12",
+    "basic_mlp_15",
+    "basic_mlp_16",
+    "basic_mlp_14",
+    "basic_mlp_17",
+    "basic_mlp_6",
+    "basic_mlp_2",
+    "basic_mlp_10",
+    "basic_mlp_11",
+    "basic_mlp_4",
+    "basic_mlp_8",
+    "basic_mlp_3",
+    "basic_mlp_7",
+    "basic_mlp_5",
+    "basic_mlp_9",
+    "basic_mlp_1",
+    "basic_mlp_0"
+  ],
+  "family_size": 20,
+  "alpha": 0.05,
+  "correction": "Bonferroni",
+  "method": "two-sided paired t-test on per-subject Fisher z of mean regional r",
+  "confidence_intervals": "Unadjusted 95% Fisher-z intervals",
+  "scope": "Exploratory fixed-configuration LOOCV on a reused cohort",
+  "reference_run_id": "basic_mlp_1",
+  "subject_ids": [
+    "8002.101",
+    "8008.101",
+    "8012.101",
+    "8027.101",
+    "8028.101",
+    "8033.101",
+    "8045.101",
+    "8047.101",
+    "8048.101",
+    "8051.101",
+    "8065.101",
+    "8067.101",
+    "8069.101",
+    "8072.101",
+    "8074.101",
+    "8076.101",
+    "8088.101",
+    "8089.101",
+    "8107.101",
+    "8109.101",
+    "8111.101",
+    "8125.101",
+    "8131.101",
+    "8132.101",
+    "8135.101",
+    "8161.101",
+    "8166.101",
+    "8168.101",
+    "8186.101",
+    "8188.101",
+    "8231.101",
+    "8257.101",
+    "8273.101",
+    "8302.102",
+    "8321.101",
+    "8324.101"
+  ],
+  "inputs": [
+    {
+      "run_id": "basic_mlp_18",
+      "run_dir": "results/experiments/basic_mlp_18",
+      "config_sha256": "280e969c6100a7b0289cd87f353885f1f21f1b98ba9d581790b8736d69f1871f",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "464f05228ffd194d2f3c65efecf1fb96f745d21fc7484c6e87c34121a07792d2"
+    },
+    {
+      "run_id": "basic_mlp_19",
+      "run_dir": "results/experiments/basic_mlp_19",
+      "config_sha256": "23dd37e644f56fe4367e1d0aeb98af382ebdb6da5e8699b708ff20d704eccb30",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "dc6125b9bfa962d8dd0e863d396871a791dee09f415126c61bfe2611d44ae44a"
+    },
+    {
+      "run_id": "basic_mlp_13",
+      "run_dir": "results/experiments/basic_mlp_13",
+      "config_sha256": "30ca5d156f93b0d4eec9461fa71bcab831652f9ad8ebab69a57b83a4c08e5506",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "2fbe958f27758f462c42c2ee5897b3b9fc149e72a78d812c2f0e3c90beb6a710"
+    },
+    {
+      "run_id": "basic_mlp_12",
+      "run_dir": "results/experiments/basic_mlp_12",
+      "config_sha256": "c96f3f6457498be82f65c7e5a13c4190caa31bc067b93cba01f934a21cfff285",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "fbbe92a29aa2c02fca9edfa646189c9e59069931a8ded8ba544e2e240f64f856"
+    },
+    {
+      "run_id": "basic_mlp_15",
+      "run_dir": "results/experiments/basic_mlp_15",
+      "config_sha256": "3d4fbbca860442eb58b28139cccb0702ab0e777ab67c24154bab67da7cf5dd5c",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "4a3a7c2e87192493ee1dcfb3380f94ad623ac1bcc177c7e72a2a91f14f66361e"
+    },
+    {
+      "run_id": "basic_mlp_16",
+      "run_dir": "results/experiments/basic_mlp_16",
+      "config_sha256": "87ab14f3738f8425cf9f6a0026c8dd6845f4998cf700205c5cc941beb2c724ab",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "15f634e11d7f456f077505ea5ad9d98593e2d3bbfa35b58679af86b393c397c7"
+    },
+    {
+      "run_id": "basic_mlp_14",
+      "run_dir": "results/experiments/basic_mlp_14",
+      "config_sha256": "e7dbf173abf18fe6bcdd888f97b45918f3687de19d26de1f0b1fcaa195f61a63",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "376375157d63d4c661ce72e21954050d06aa31f438354d167ccaaef0291f9d76"
+    },
+    {
+      "run_id": "basic_mlp_17",
+      "run_dir": "results/experiments/basic_mlp_17",
+      "config_sha256": "d000b47db1d196ac981b6edcb526a14b368365b93764929fe6cca30ca3ae8f6a",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "b5fd2b800dfe11a2e4a9cbee6710b2bddfd6846affde5d9bd4dcc371c6d7c5c0"
+    },
+    {
+      "run_id": "basic_mlp_6",
+      "run_dir": "results/experiments/basic_mlp_6",
+      "config_sha256": "9548dc21c0de30fba165bd48df8d402e6ae950a16dd4c804a12a3ff62713cd58",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "698d8b89c23cadcc3acbf3bbe617d6c4f64655778fa3d442dbb69d5c6c83bba5"
+    },
+    {
+      "run_id": "basic_mlp_2",
+      "run_dir": "results/experiments/basic_mlp_2",
+      "config_sha256": "16d776f05ad63268b69de2d8566c523933200100c665b45e88bb7cb4b85f499f",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "def18072fd5550c3a3ed93a4fe63cfac0641448f2c617b4a18fe8c13de95edcc"
+    },
+    {
+      "run_id": "basic_mlp_10",
+      "run_dir": "results/experiments/basic_mlp_10",
+      "config_sha256": "c7134ed88c5aeea84492d5cb4ed82d07444e7baec3cd4169a13467eab234fbd4",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "aa02530465e35c9beb2227c9b9ed67905a25dbce0ae41e0b8c5f1a72c54fe94d"
+    },
+    {
+      "run_id": "basic_mlp_11",
+      "run_dir": "results/experiments/basic_mlp_11",
+      "config_sha256": "2eab11b7a86b7db41b4f8f6f8bf230148134fb917406fe0462deb36bede7f494",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "d1049d5e314d212750ae424a11e4c5943ad76cffaa4dfdd8e1bfde9c241c1d6e"
+    },
+    {
+      "run_id": "basic_mlp_4",
+      "run_dir": "results/experiments/basic_mlp_4",
+      "config_sha256": "9df50e645469c6cc43115a9a123f479811a2a0800e16e414a03a32815538272b",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "3674115a14b1eb64a5dcedc2e27394a0f4a9c0250a6c75ffe3abe4ed508d3aa7"
+    },
+    {
+      "run_id": "basic_mlp_8",
+      "run_dir": "results/experiments/basic_mlp_8",
+      "config_sha256": "59da706006f6abfd02cfd00b77bfe4ea35a40e1a04ba77967ebba8dab01b60a7",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "09417d00395824b3dab69ee2ab11033b73fb8c1c9a580965ace6443cbe596b85"
+    },
+    {
+      "run_id": "basic_mlp_3",
+      "run_dir": "results/experiments/basic_mlp_3",
+      "config_sha256": "6cc5553a6617a9c4a8f87360c15dc8b9b8b162a14c74dc5c5b04c8ada5621a66",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "5d0bc91e0d926268e0904463801b2d19995e617ed87f4f6bf3d0c37585443f31"
+    },
+    {
+      "run_id": "basic_mlp_7",
+      "run_dir": "results/experiments/basic_mlp_7",
+      "config_sha256": "00523aa1b8924d450767d0a8434ea544fbe8555035dcd168dcc9003241de7cf6",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "482f1fbb074b8eb23fe5c96ad0d2c50e0d52b705739bca530b7941ecb58b05ee"
+    },
+    {
+      "run_id": "basic_mlp_5",
+      "run_dir": "results/experiments/basic_mlp_5",
+      "config_sha256": "a791e04742b465186efc631e6320bbde0948dd60711f3bbe76025761b9d3f293",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "a1057dc2e9b57f2be9cbaf7326c088e0f143ce62f725063d97746085e3dbf21b"
+    },
+    {
+      "run_id": "basic_mlp_9",
+      "run_dir": "results/experiments/basic_mlp_9",
+      "config_sha256": "c6edcdcb6984bd85a54565db6441c699b052f489c5c48d4876ebeb1d2736fbd4",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "ced844c5a3f98f6c20de05ebb8fb7a134bc75f22675985e832326eb24a3a7679"
+    },
+    {
+      "run_id": "basic_mlp_1",
+      "run_dir": "results/experiments/basic_mlp_1",
+      "config_sha256": "64cb1d335f7259a63f9396356d22fba38c649afeea3ce432ac2f06ef1e0c4acf",
+      "cache_sha256": "6abd7b35011b91604e8063210b699e858abd4898bcd12bb976af7890b094f7c0",
+      "forward_sha256": "5bd840e5792410b3752a9273a2e6d7721441474485d8d825be347f21107ad31e",
+      "scores_sha256": "09620dabbd72c26920d0aec757d84f65fa8ac18039ab201c27dd7d93cf54e484"
+    },
+    {
+      "run_id": "basic_mlp_0",
+      "run_dir": "results/experiments/basic_mlp_0",
+      "config_sha256": "c53ae19fcf6ad62cb6478f0f23c4a9fa3e104e896482d2fc71f04b2c6f937535",
+      "cache_sha256": "d5487a64e3b5cc275677b5a1db13f8ebcf5e04ffdbb22e53a63e2d1832f3064a",
+      "forward_sha256": "a7e22d91f85d8a0b60ee7341974ff05bc295b644105dde51eb22b38483c9d5e6",
+      "scores_sha256": "400ccb1b9c85b13866be3ce99a8a50ebb884f4414a5b9475350bf0e82fb87f51"
+    }
+  ]
+}

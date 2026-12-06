@@ -19,16 +19,17 @@ from spectrome.filters import (
     normalize_config,
 )
 from spectrome.filters import gamma as gamma_module
-from spectrome.mlp.data.data import prepare_spectral_subject
-from spectrome.mlp.data.helpers import forward_source_sha256, validate_training_cache
-from spectrome.mlp.analysis import analyze_run
-from spectrome.mlp.training.helpers import parse_run_arguments
-from spectrome.mlp.training.run import run_experiment, run_experiments
-from spectrome.mlp.spectra import evaluate_filter, predict_spectra, subject_correlation
-from spectrome.mlp.training.training import train_filter
+from spectrome.learning.data.data import prepare_spectral_subject
+from spectrome.learning.paths import resolve_cache_path
+from spectrome.learning.data.helpers import forward_source_sha256, validate_training_cache
+from spectrome.learning.analysis import analyze_run
+from spectrome.learning.training.queue import parse_run_arguments
+from spectrome.learning.training.run import run_experiment, run_experiments
+from spectrome.learning.spectra import evaluate_filter, predict_spectra, subject_correlation
+from spectrome.learning.training.training import train_filter
 
 FIXTURE = Path(__file__).with_name("fixtures") / "mlp_reference_cache.pt"
-RUN13 = Path(__file__).resolve().parents[2] / "results" / "experiments" / "basic_mlp_13"
+RUN13 = Path(__file__).resolve().parents[2] / "results/mlp/sweep/h128x5_tanh_e5000_lr3e-4"
 LEGACY = {"hidden_sizes": [4], "omega_scale": 100.0, "activation": "tanh"}
 TRAINING = {"epochs": 3, "learning_rate": 1e-2, "seed": 7}
 
@@ -270,11 +271,13 @@ def test_train_filter_rejects_a_config_with_nothing_to_learn(reference):
         train_filter(subjects[:2], omega, config, TRAINING)
 
 
-# Test 6: a saved basic_mlp_13 fold replays through the factory.
+# Test 6: a saved fold of old run 13 replays through the factory.
 
+@pytest.mark.slow
 @pytest.mark.skipif(not (RUN13 / "checkpoints").is_dir(), reason="saved run 13 is not present")
 def test_saved_run_13_folds_replay_through_the_factory():
-    cache = torch.load(RUN13 / "cache" / "cohort_training_v2.pt", map_location="cpu",
+    cache_path = json.loads((RUN13 / "config.json").read_text())["cache_path"]
+    cache = torch.load(resolve_cache_path(RUN13, cache_path), map_location="cpu",
                        weights_only=True)
     results = torch.load(RUN13 / "results.pt", map_location="cpu", weights_only=True)
     subjects = {row["subject_id"]: prepare_spectral_subject(row) for row in cache["subjects"]}
@@ -405,26 +408,28 @@ def test_tuples_in_a_filters_config_survive_verification(tmp_path):
 
 # The committed ladder queue declares exactly the planned runs.
 
-LADDER = Path(__file__).resolve().parents[1] / "mlp" / "training" / "filter_ladder_runs.json"
+LADDER = Path(__file__).resolve().parents[2] / "configs" / "filter_ladder_runs.json"
 
 
 def test_ladder_queue_declares_each_rung_at_both_rates(reference, tmp_path, monkeypatch):
-    from spectrome.mlp.training.helpers import queue_run_arguments, queue_run_directory
+    from spectrome.learning.training.queue import queue_run_arguments, queue_run_directory
     omega, _ = reference
     entries = json.loads(LADDER.read_text())
+    rungs = ("gamma/cohort_tau", "gamma/cohort_tau_gain", "gamma/generalized", "per_bin")
     assert [entry["results_dir"] for entry in entries] == [
-        f"filter_ladder_{rung}_lr{rate}" for rung in ("r2a", "r2b", "r3", "r4")
-        for rate in ("1e-3", "1e-2")]
+        f"{rung}/lr{rate}" for rung in rungs for rate in ("1e-3", "1e-2")]
     expected = {
-        "r2a": ["filters.graph.log_tau"],
-        "r2b": ["filters.graph.log_gain", "filters.graph.log_tau"],
-        "r3": ["filters.graph.log_gain", "filters.graph.log_shape", "filters.graph.log_tau"],
-        "r4": ["filters.graph.imag", "filters.graph.real"],
+        "gamma/cohort_tau": ["filters.graph.log_tau"],
+        "gamma/cohort_tau_gain": ["filters.graph.log_gain", "filters.graph.log_tau"],
+        "gamma/generalized": ["filters.graph.log_gain", "filters.graph.log_shape",
+                              "filters.graph.log_tau"],
+        "per_bin": ["filters.graph.imag", "filters.graph.real"],
     }
     root, seen = tmp_path / "root", set()
-    monkeypatch.chdir(tmp_path)  # the shared cache is not here, so only structure is checked
+    # Resolve cache paths under an empty folder, so only the queue structure is checked.
+    monkeypatch.setattr("spectrome.learning.training.queue.repo_path", lambda path: tmp_path / path)
     for entry in entries:
-        rung, rate = entry["results_dir"].split("_")[2:]
+        rung, rate = entry["results_dir"].rsplit("/", 1)
         queue_run_directory(entry, root, seen)
         parameters = entry["parameters"]
         assert parameters["learning_rate"] == float(rate[2:])
@@ -433,7 +438,7 @@ def test_ladder_queue_declares_each_rung_at_both_rates(reference, tmp_path, monk
         assert parameters["filters"]["graph"]["init"] == {"tau": 0.01, "gain": 1.0, "shape": 2.0}
         built = build_filters({"filters": parameters["filters"]}, omega)
         assert sorted(name for name, _ in built.named_parameters()) == expected[rung]
-        assert entry["cache_source"] == "results/caches/cohort_training_v2.pt"
+        assert entry["cache_source"] == "results/caches/cohort_v2.pt"
         with pytest.raises(FileNotFoundError, match="cache"):
             queue_run_arguments(entry, root / entry["results_dir"])
         without_cache = {key: value for key, value in entry.items() if key != "cache_source"}

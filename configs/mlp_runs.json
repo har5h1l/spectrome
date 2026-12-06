@@ -1,0 +1,428 @@
+[
+  {
+    "results_dir": "mlp/sweep/h8_tanh_e100_lr1e-3",
+    "parameters": {
+      "hidden_sizes": [
+        8
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 100,
+      "learning_rate": 0.001,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h8_sigmoid_e100_lr1e-3",
+    "parameters": {
+      "hidden_sizes": [
+        8
+      ],
+      "activation": "sigmoid",
+      "omega_scale": 282.7433388230814,
+      "epochs": 100,
+      "learning_rate": 0.001,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h8_tanh_e500_lr1e-3",
+    "parameters": {
+      "hidden_sizes": [
+        8
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 500,
+      "learning_rate": 0.001,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h8_sigmoid_e500_lr1e-3",
+    "parameters": {
+      "hidden_sizes": [
+        8
+      ],
+      "activation": "sigmoid",
+      "omega_scale": 282.7433388230814,
+      "epochs": 500,
+      "learning_rate": 0.001,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h32_tanh_e100_lr1e-3",
+    "parameters": {
+      "hidden_sizes": [
+        32
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 100,
+      "learning_rate": 0.001,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h32_sigmoid_e100_lr1e-3",
+    "parameters": {
+      "hidden_sizes": [
+        32
+      ],
+      "activation": "sigmoid",
+      "omega_scale": 282.7433388230814,
+      "epochs": 100,
+      "learning_rate": 0.001,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h32_tanh_e500_lr1e-3",
+    "parameters": {
+      "hidden_sizes": [
+        32
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 500,
+      "learning_rate": 0.001,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h32_sigmoid_e500_lr1e-3",
+    "parameters": {
+      "hidden_sizes": [
+        32
+      ],
+      "activation": "sigmoid",
+      "omega_scale": 282.7433388230814,
+      "epochs": 500,
+      "learning_rate": 0.001,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h32x2_tanh_e100_lr1e-3",
+    "parameters": {
+      "hidden_sizes": [
+        32,
+        32
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 100,
+      "learning_rate": 0.001,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h32x2_sigmoid_e100_lr1e-3",
+    "parameters": {
+      "hidden_sizes": [
+        32,
+        32
+      ],
+      "activation": "sigmoid",
+      "omega_scale": 282.7433388230814,
+      "epochs": 100,
+      "learning_rate": 0.001,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h32x2_tanh_e500_lr1e-3",
+    "parameters": {
+      "hidden_sizes": [
+        32,
+        32
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 500,
+      "learning_rate": 0.001,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h32x2_sigmoid_e500_lr1e-3",
+    "parameters": {
+      "hidden_sizes": [
+        32,
+        32
+      ],
+      "activation": "sigmoid",
+      "omega_scale": 282.7433388230814,
+      "epochs": 500,
+      "learning_rate": 0.001,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h128x5_tanh_e5000_lr1e-3",
+    "parameters": {
+      "hidden_sizes": [
+        128,
+        128,
+        128,
+        128,
+        128
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 5000,
+      "learning_rate": 0.001,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h128x5_tanh_e5000_lr3e-4",
+    "parameters": {
+      "hidden_sizes": [
+        128,
+        128,
+        128,
+        128,
+        128
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 5000,
+      "learning_rate": 0.0003,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h32_tanh_e5000_lr3e-4",
+    "parameters": {
+      "hidden_sizes": [
+        32
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 5000,
+      "learning_rate": 0.0003,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h32x2_tanh_e5000_lr3e-4",
+    "parameters": {
+      "hidden_sizes": [
+        32,
+        32
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 5000,
+      "learning_rate": 0.0003,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h256x5_tanh_e5000_lr3e-4",
+    "parameters": {
+      "hidden_sizes": [
+        256,
+        256,
+        256,
+        256,
+        256
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 5000,
+      "learning_rate": 0.0003,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h128x7_tanh_e5000_lr3e-4",
+    "parameters": {
+      "hidden_sizes": [
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 5000,
+      "learning_rate": 0.0003,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h128x3_tanh_e5000_lr3e-4",
+    "parameters": {
+      "hidden_sizes": [
+        128,
+        128,
+        128
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 5000,
+      "learning_rate": 0.0003,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/sweep/h64x5_tanh_e5000_lr3e-4",
+    "parameters": {
+      "hidden_sizes": [
+        64,
+        64,
+        64,
+        64,
+        64
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 5000,
+      "learning_rate": 0.0003,
+      "seed": 7
+    }
+  },
+  {
+    "results_dir": "mlp/tau_e/h128x3_tanh_e5000_lr3e-4",
+    "parameters": {
+      "hidden_sizes": [
+        128,
+        128,
+        128
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 5000,
+      "learning_rate": 0.0003,
+      "seed": 7,
+      "tau_e_conditioned": true
+    }
+  },
+  {
+    "results_dir": "mlp/tau_e/h64x5_tanh_e5000_lr3e-4",
+    "parameters": {
+      "hidden_sizes": [
+        64,
+        64,
+        64,
+        64,
+        64
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 5000,
+      "learning_rate": 0.0003,
+      "seed": 7,
+      "tau_e_conditioned": true
+    }
+  },
+  {
+    "results_dir": "mlp/tau_e/h128x5_tanh_e5000_lr3e-4",
+    "parameters": {
+      "hidden_sizes": [
+        128,
+        128,
+        128,
+        128,
+        128
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 5000,
+      "learning_rate": 0.0003,
+      "seed": 7,
+      "tau_e_conditioned": true
+    }
+  },
+  {
+    "results_dir": "mlp/tau_e/h128x5_tanh_e5000_lr1e-3",
+    "parameters": {
+      "hidden_sizes": [
+        128,
+        128,
+        128,
+        128,
+        128
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 5000,
+      "learning_rate": 0.001,
+      "seed": 7,
+      "tau_e_conditioned": true
+    }
+  },
+  {
+    "results_dir": "mlp/tau_e/h32x2_tanh_e5000_lr3e-4",
+    "parameters": {
+      "hidden_sizes": [
+        32,
+        32
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 5000,
+      "learning_rate": 0.0003,
+      "seed": 7,
+      "tau_e_conditioned": true
+    }
+  },
+  {
+    "results_dir": "mlp/tau_e/h256x5_tanh_e5000_lr3e-4",
+    "parameters": {
+      "hidden_sizes": [
+        256,
+        256,
+        256,
+        256,
+        256
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 5000,
+      "learning_rate": 0.0003,
+      "seed": 7,
+      "tau_e_conditioned": true
+    }
+  },
+  {
+    "results_dir": "mlp/tau_e/h32_tanh_e5000_lr3e-4",
+    "parameters": {
+      "hidden_sizes": [
+        32
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 5000,
+      "learning_rate": 0.0003,
+      "seed": 7,
+      "tau_e_conditioned": true
+    }
+  },
+  {
+    "results_dir": "mlp/tau_e/h128x7_tanh_e5000_lr3e-4",
+    "parameters": {
+      "hidden_sizes": [
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128
+      ],
+      "activation": "tanh",
+      "omega_scale": 282.7433388230814,
+      "epochs": 5000,
+      "learning_rate": 0.0003,
+      "seed": 7,
+      "tau_e_conditioned": true
+    }
+  }
+]

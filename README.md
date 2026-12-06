@@ -8,6 +8,31 @@
 
 The spectral graph model (SGM) is a brain structure-function model that simulates brain activity power spectrum given a structural connectome. The model is linear, low-dimensional, and provides an analytical relationship between the brain's structural and functional patterns.
 
+## This fork: learned graph filters
+
+This fork adds a differentiable PyTorch version of the SGM and trains learned
+replacements for its excitatory graph filter (an MLP, gamma and per-bin
+filters) on a 36-subject MEG cohort, scored by held-out spectral correlation
+against the analytical filter.
+
+| Folder | Contents |
+| --- | --- |
+| `spectrome/forward/network_transfer_torch.py` | Torch SGM equations with optional learned `Fe_graph` and `Fe_local` kernels |
+| `spectrome/filters/` | The filters: analytical, gamma, per-bin and MLP |
+| [`spectrome/learning/`](spectrome/learning/README.md) | Cohort preparation, LOOCV and nested training, analysis and statistics |
+| `configs/` | Run settings: `mlp_runs.json`, `filter_ladder_runs.json`, `nested_protocol.json` |
+| `results/` | Saved runs by filter family (Git-ignored except [`results/README.md`](results/README.md), the run index) |
+| `presentations/` | Dated slide decks and the results-packet builder |
+
+```bash
+conda env create -f environment.yml && conda activate spectrome
+pip install -e ".[dev]"
+pytest -m "not slow"
+```
+
+See the [learning guide](spectrome/learning/README.md) for running experiments
+and regenerating reports from saved runs.
+
 ## Citation:
 The code in this repository is used for the analysis as shown in: 
  - Ashish Raj, Chang Cai, Xihe Xie, Eva Palacios, Julia Owen, Pratik Mukherjee, and Srikantan Nagarajan. “Spectral Graph Theory of Brain Oscillations.” Human Brain Mapping. https://doi.org/10.1002/hbm.24991.
@@ -38,28 +63,10 @@ You may add `conda-forge` to your list of channels with the command: `conda conf
 The default name of the environment is `spectrome`, activate the environment with `source activate spectrome`, and deactivate with `source deactivate` or `conda deactivate`.
 
 The environment includes PyTorch for the differentiable forward model and pytest
-for its checks. To update an existing environment after dependency changes, run
+for the checks. To update an existing environment after dependency changes, run
 `conda env update -n spectrome -f environment.yml`, then `conda activate spectrome`.
-From the repository root, verify the Torch path with:
 
-```bash
-python -m pytest spectrome/tests/test_network_transfer_torch.py spectrome/tests/test_historical_torch_parity.py -q
-```
-
-The analytical Torch equations and frequency sweep live in
-`spectrome/forward/network_transfer_torch.py`. The frequency-only shared MLP,
-chronological cohort preparation, evaluation, and analysis live in
-[`spectrome/mlp`](spectrome/mlp/README.md). Run the complete test suite with
-`python -m pytest spectrome/tests -q`.
-
-The fixed-configuration learned-filter workflow is available through
-`spectrome.mlp.training.run.run_experiment`. It creates one Git-ignored results folder
-containing that run's cache, configuration, checkpoints, CSV tables, and PNG
-figures. The same entry point accepts an explicit candidate list and split protocol
-for nested cross-validation. See the [MLP guide](spectrome/mlp/README.md)
-for both workflows and analysis-only regeneration.
-
-If you want to be able to run `spectrome` from anywhere, just add it's path to your PYTHONPATH. For instance, if you downloaded `spectrome` to `~/Documents/spectrome` do `export PYTHONPATH=$PYTHONPATH:~/Documents/spectrome`. You may have to restart your terminal to make sure this change takes effect.
+To import `spectrome` from anywhere, install it in editable mode from the repository root with `pip install -e ".[dev]"`. Alternatively, add its path to your PYTHONPATH. For instance, if you downloaded `spectrome` to `~/Documents/spectrome` do `export PYTHONPATH=$PYTHONPATH:~/Documents/spectrome`. You may have to restart your terminal to make sure this change takes effect.
 
 After completing the set-up for conda environment and `spectrome` path, you may go to the `spectrome` folder and type `jupyter notebook` or `jupyter lab` in your terminal to run the Jupyter notebooks.
 

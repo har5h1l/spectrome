@@ -71,6 +71,7 @@ def score(model, empirical):
     return float(np.mean([pearsonr(empirical[i], model[i])[0] for i in range(68)]))
 
 
+@pytest.mark.slow
 def test_torch_reproduces_saved_historical_scores():
     raw_c = loadmat(DATA / "individual_subjects.mat")["A_all_subjs_final"]
     raw_p = np.squeeze(loadmat(DATA / "SCFC_opparam_individual.mat")["output"]["param"])

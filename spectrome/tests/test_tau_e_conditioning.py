@@ -4,7 +4,7 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from spectrome.mlp.model import FeGraphMLP
+from spectrome.filters.mlp import FeGraphMLP
 
 
 def test_conditioned_model_uses_scaled_subject_tau_and_keeps_parameter_names():

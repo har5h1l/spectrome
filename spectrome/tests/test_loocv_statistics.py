@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from spectrome.mlp.analysis import loocv_statistics
+from spectrome.learning.analysis import loocv_statistics
 
 
 def test_snapshot_family_stays_fixed_when_ranking_grows(tmp_path, monkeypatch):
@@ -36,7 +36,7 @@ def test_snapshot_family_stays_fixed_when_ranking_grows(tmp_path, monkeypatch):
         }
 
     monkeypatch.setattr(loocv_statistics, "load_loocv_scores", load_scores)
-    paths = ["--experiments", str(experiments), "--output", str(output),
+    paths = ["--results", str(experiments), "--output", str(output),
              "--reference-run", "control"]
     snapshot = ["snapshot", "--snapshot-id", "original", *paths, "--run-ids", *run_ids[:2]]
     loocv_statistics.main(snapshot)

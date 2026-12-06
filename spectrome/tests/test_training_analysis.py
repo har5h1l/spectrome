@@ -9,13 +9,13 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from spectrome.tests.test_cohort_training import records, small_cache
-from spectrome.mlp.training import run as run_module
-from spectrome.mlp.training import helpers as run_helpers
-from spectrome.mlp.training import loocv as cross_validation
-from spectrome.mlp.analysis import analyze_run, export_results, plot_results
-from spectrome.mlp.training.loocv import run_loocv
-from spectrome.mlp.training.run import run_experiment
+from spectrome.tests.test_cohort_training import records, small_cache  # noqa: F401 (fixtures)
+from spectrome.learning.training import run as run_module
+from spectrome.learning.training import records as run_records
+from spectrome.learning.training import loocv as cross_validation
+from spectrome.learning.analysis import analyze_run, export_results, plot_results
+from spectrome.learning.training.loocv import run_loocv
+from spectrome.learning.training.run import run_experiment
 
 
 @pytest.fixture
@@ -86,7 +86,7 @@ def test_run_folder_owns_cache_and_rejects_overwrite(small_cache, monkeypatch, t
         torch.save(small_cache, path)
         return small_cache
 
-    monkeypatch.setattr(run_helpers, "generate_training_data", prepare)
+    monkeypatch.setattr(run_records, "generate_training_data", prepare)
     directory = run_experiment(tmp_path / "verification", epochs=2, hidden_sizes=(4,),
                                omega_scale=100)
     config = json.loads((directory / "config.json").read_text())
@@ -124,16 +124,16 @@ def test_failed_run_retains_error_and_log(tmp_path):
     assert "Traceback" in (directory / "training.log").read_text()
 
 
-def test_cache_reuse_copies_and_rejects_stale_source(small_cache, tmp_path, monkeypatch):
+def test_shared_cache_is_referenced_not_copied_and_stale_source_rejected(small_cache, tmp_path, monkeypatch):
     source = tmp_path / "source.pt"
     torch.save(small_cache, source)
-    monkeypatch.setattr(run_helpers, "generate_training_data", lambda *a, **k: pytest.fail("cache was rebuilt"))
+    monkeypatch.setattr(run_records, "generate_training_data", lambda *a, **k: pytest.fail("cache was rebuilt"))
     monkeypatch.setattr(run_module, "analyze_run", lambda *a, **k: None)
     directory = run_experiment(tmp_path / "reused", cache_source=source,
                                epochs=1, hidden_sizes=(4,), omega_scale=100,
                                activation="sigmoid")
     config = json.loads((directory / "config.json").read_text())
-    assert (directory / config["cache_path"]).read_bytes() == source.read_bytes()
+    assert config["cache_path"] == str(source) and not (directory / "cache").exists()
     assert config["model_config"]["activation"] == "sigmoid"
     with pytest.raises(ValueError, match="cannot be combined"):
         run_experiment(tmp_path / "conflict", cache_source=source, data_dir=tmp_path)
