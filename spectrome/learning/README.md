@@ -49,6 +49,7 @@ learning/
     plots.py                   spectra, filters, training curves, and scores
     statistics.py              paired Fisher-z test and Bonferroni correction
     loocv_statistics.py        saved-run ranking and baseline snapshots
+    band_error.py              split held-out misfit (1 - r) by frequency and band
     index.py                   results/runs.csv and the run table in results/README.md
 
 filters/                       spectrome/filters/, the filters themselves
@@ -248,6 +249,24 @@ new snapshot ID whenever the run list or saved results change. The snapshot
 `2026-11-15-runs-0-19` and the tracked `ranking.csv` predate the results
 reorganization and name runs by their old IDs. `presentations/results_packet/`
 formats one finished snapshot as slides.
+
+### Band error
+
+`band_error.py` splits each saved run's held-out misfit by frequency. After the
+loss transform and unit-norm scaling, `1 - r = sum_f (x_f - y_f)^2 / 2` exactly,
+so each frequency's term is its share of the misfit. Terms are averaged over
+regions and subjects and summed within bands (delta 2–4, theta 4–8, alpha 8–13,
+beta 13–30, gamma 30–45 Hz; edges go to the higher band). It reads only saved
+predictions and the run's cache (sha256 checked), and fails if a subject's terms
+do not add up to the saved `1 - r` to within 1e-10.
+
+```bash
+python -m spectrome.learning.analysis.band_error            # default run set
+python -m spectrome.learning.analysis.band_error per_bin/lr1e-2 mlp/sweep/<name>
+```
+
+Outputs go to `results/analysis/band_error/`: `bands.csv`, `per_frequency.csv`,
+and `per_frequency.png`. The `summary.md` there is written by hand.
 
 ## Checks
 

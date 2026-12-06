@@ -22,7 +22,7 @@ with `generate_training_data`).
 | `gamma/cohort_tau_gain/` | Gamma filter, cohort-shared τ and gain learned |
 | `gamma/generalized/` | Gamma filter, τ, gain and shape learned |
 | `per_bin/` | One free complex value per frequency bin |
-| `analysis/` | Cross-run rankings and comparison snapshots |
+| `analysis/` | Cross-run rankings, comparison snapshots, and the band-error breakdown (`band_error/`) |
 | `runs.csv` | One row per run (with its old ID), written by `python -m spectrome.learning.analysis.index` |
 
 Each gamma and per-bin folder holds one run per learning rate (`lr1e-3`,
@@ -116,8 +116,14 @@ free complex value per frequency, gains +0.013 at lr 1e-2 (0.865318, 32/36)
 and +0.010 at lr 1e-3, comparable to the best frequency-only MLP (0.862559).
 Interpretation: a smooth three-parameter gamma shape does not capture what the
 flexible filters learn on this cohort. The ladder has no paired Fisher-z tests
-yet, and the learning rate per rung is not yet chosen (rule: lower final
-training loss).
+yet; both learning rates are reported for every rung, with no choice between
+them.
+
+`analysis/band_error/` splits each run's held-out misfit (1 − r) by frequency
+band (see its `summary.md`). In the analytical fit the gamma band (30–45 Hz)
+holds 17% of the misfit with 35% of the frequency bins. The MLPs improve beta
+most and leave gamma slightly worse; the per-bin filter improves every band,
+gamma included (33–34 of 36 subjects). Descriptive only, no significance tests.
 
 ## Scope
 
