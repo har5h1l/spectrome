@@ -1,7 +1,6 @@
-"""Load saved LOOCV runs and verify them by replaying every checkpoint."""
+"""Validate saved run identity and replay fitted filters."""
 
 import csv
-import hashlib
 import json
 import math
 from pathlib import Path
@@ -11,10 +10,8 @@ import torch
 from spectrome.filters import build_filters
 
 from ..data.data import prepare_spectral_subject
-from ..paths import resolve_cache_path
-from ..data.helpers import validate_training_cache
-from ..spectra import SCORING_ID, evaluate_filter
-from ..training.records import load_checkpoint
+from ..spectra import SCORING_ID, dense_mlp_filters, evaluate_filter
+from ..training.records import RUN_FORMAT, WEIGHTS_FORMAT, file_sha256, read_run_cache
 
 
 def load_run_config(run_dir):
@@ -29,50 +26,45 @@ def load_saved_object(value):
     )
 
 
-def _cache_values_match(left, right):
-    if type(left) is not type(right):
-        return False
-    if torch.is_tensor(left):
-        return left.dtype == right.dtype and torch.equal(left, right)
-    if isinstance(left, dict):
-        return left.keys() == right.keys() and all(
-            _cache_values_match(left[key], right[key]) for key in left
-        )
-    if isinstance(left, (list, tuple)):
-        return len(left) == len(right) and all(
-            _cache_values_match(a, b) for a, b in zip(left, right)
-        )
-    return left == right
+def load_run_weights(run_dir, config, fold_numbers):
+    """Verify file identity, format, evaluation and exact fold coverage."""
+    path = Path(run_dir) / "weights.pt"
+    if file_sha256(path) != config["weights_sha256"]:
+        raise ValueError("Run weights hash differs from config.json")
+    record = load_saved_object(path)
+    if (record.get("format_version") != WEIGHTS_FORMAT
+            or record.get("evaluation") != config["evaluation"]
+            or record.get("cache_sha256") != config["cache_sha256"]
+            or len(fold_numbers) != len(record["folds"])
+            or set(fold_numbers) != set(record["folds"])):
+        raise ValueError("Run weights do not match evaluation, cache or folds")
+    return record["folds"]
 
 
-def load_loocv_run(run_dir, config, *, reference_cache=None):
-    """Verify the cache and replay every saved fixed-configuration checkpoint."""
+def load_loocv_run(run_dir, config):
+    """Verify the cache and replay saved fixed-configuration weights."""
     run_dir = Path(run_dir)
-    cache_path = resolve_cache_path(run_dir, config["cache_path"])
-    if hashlib.sha256(cache_path.read_bytes()).hexdigest() != config["cache_sha256"]:
-        raise ValueError("Run cache hash differs from config.json")
-    results, cache, _ = validate_loocv_results(run_dir / config["results_path"], cache_path)
-    if reference_cache is not None:
-        validate_training_cache(reference_cache)
-        matching_source = {**cache, "forward_sha256": reference_cache["forward_sha256"]}
-        if not _cache_values_match(matching_source, reference_cache):
-            raise ValueError(f"{run_dir.name}: historical cache inputs differ from the reference")
-    else:
-        validate_training_cache(cache)
-    verify_loocv_checkpoints(run_dir, results, cache, config)
+    cache = read_run_cache(config)
+    results, _, _ = validate_loocv_results(run_dir / "results.pt", cache)
+    if (config.get("format_version") != RUN_FORMAT
+            or config["evaluation"] != results["evaluation"]
+            or config["cache_sha256"] != results["cache_sha256"]
+            or config["forward_sha256"] != results["forward_sha256"]
+            or config["subject_ids"] != [s["subject_id"] for s in cache["subjects"]]):
+        raise ValueError("LOOCV configuration, results and cache identities differ")
+    verify_loocv_weights(run_dir, results, cache, config)
     return results, cache
 
 
-def load_loocv_scores(run_dir, *, reference_cache=None):
-    """Load verified fixed-run subject scores and their comparison provenance."""
+def load_loocv_scores(run_dir):
+    """Load verified fixed-run subject scores and comparison provenance."""
     run_dir = Path(run_dir).resolve()
-    config_path = run_dir / "config.json"
-    config = json.loads(config_path.read_text())
-    results, cache = load_loocv_run(run_dir, config, reference_cache=reference_cache)
+    config = load_run_config(run_dir)
+    results, cache = load_loocv_run(run_dir, config)
     subjects = {subject["subject_id"]: subject for subject in cache["subjects"]}
     if results.get("loss_preprocessing") != "magnitude_conv5_sqrt_floor1e-12_demean":
         raise ValueError(f"{run_dir.name}: unsupported saved scoring convention")
-    if results.get("scoring_id", SCORING_ID) != SCORING_ID:
+    if results.get("scoring_id") != SCORING_ID:
         raise ValueError(f"{run_dir.name}: scoring IDs differ")
     ids = list(subjects)
     region_maps = {
@@ -122,7 +114,8 @@ def validate_loocv_results(results, cache):
     """Match every fixed-configuration held-out prediction to its cached subject."""
     results = load_saved_object(results)
     cache = load_saved_object(cache)
-    if results.get("evaluation") != "leave_one_subject_out" or cache.get("format_version") != 2:
+    if (results.get("evaluation") != "leave_one_subject_out"
+            or results.get("format_version") != RUN_FORMAT or cache.get("format_version") != 2):
         raise ValueError("Analysis requires LOOCV results and a version 2 cohort cache")
     if (results["preprocessing_id"] != cache["preprocessing_id"]
             or results["forward_sha256"] != cache["forward_sha256"]
@@ -142,51 +135,63 @@ def validate_loocv_results(results, cache):
         shape = subject["empirical_meg"].shape
         if (fold["analytical_prediction"].shape != shape
                 or fold["learned_prediction"].shape != shape
-                or fold["Fe_graph"].shape != cache["frequencies_hz"].shape):
+                or any(fold[key] is not None and fold[key].shape != cache["frequencies_hz"].shape
+                       for key in ("Fe_graph", "Fe_local"))):
             raise ValueError("Saved prediction/filter dimensions do not match the cache")
     return results, cache, subjects
 
 
-@torch.no_grad()
-def verify_loocv_checkpoints(run_dir, results, cache, config):
-    """Reject missing weights or predictions that do not match their saved model."""
-    def with_defaults(model_config):
-        # Old flat configs may omit these; a filters config has no flat keys.
-        return (model_config if "filters" in model_config
-                else {"activation": "tanh", "tau_e_conditioned": False, **model_config})
+def verify_values(actual, expected, label):
+    """Compare saved predictions and filter tensors at replay tolerance."""
+    if actual is None and expected is None:
+        return
+    if (not torch.is_tensor(actual) or not torch.is_tensor(expected)
+            or actual.shape != expected.shape
+            or not torch.allclose(actual, expected, atol=1e-12, rtol=1e-12)):
+        raise ValueError(f"Fitted weight replay differs for {label}")
 
-    model_config = with_defaults(results["model_config"])
-    saved_model_config = with_defaults(config["model_config"])
-    if model_config != saved_model_config:
+
+def verify_dense(saved, expected):
+    if saved is None and expected is None:
+        return
+    if not isinstance(saved, dict) or expected is None or saved.keys() != expected.keys():
+        raise ValueError("Dense filter keys differ from replay")
+    verify_values(saved["frequencies_hz"], expected["frequencies_hz"], "dense frequencies")
+    for target in expected.keys() - {"frequencies_hz"}:
+        if saved[target].keys() != expected[target].keys():
+            raise ValueError("Dense filter subject IDs differ from replay")
+        for subject_id, values in expected[target].items():
+            verify_values(saved[target][subject_id], values, f"dense {target} for {subject_id}")
+
+
+@torch.no_grad()
+def verify_loocv_weights(run_dir, results, cache, config):
+    model_config = results["model_config"]
+    if model_config != config["model_config"]:
         raise ValueError("LOOCV model settings differ from config.json")
-    for key in ("epochs", "learning_rate", "seed"):
+    for key in ("epochs", "learning_rate", "seed", "optimizer"):
         if results["training_config"][key] != config["training_config"][key]:
             raise ValueError("LOOCV training settings differ from config.json")
     subjects = {subject["subject_id"]: prepare_spectral_subject(subject)
                 for subject in cache["subjects"]}
+    weights = load_run_weights(run_dir, config, [fold["fold"] for fold in results["folds"]])
     scores = []
     for fold in results["folds"]:
-        checkpoint = load_checkpoint(artifact_path(run_dir.resolve(), fold["checkpoint_path"]))
-        expected = {
-            "held_out_subject_id": fold["held_out_subject_id"],
-            "training_subject_ids": fold["training_subject_ids"],
-            "training_config": results["training_config"],
-            "forward_sha256": results["forward_sha256"],
-            "preprocessing_id": results["preprocessing_id"],
-        }
-        checkpoint_model = with_defaults(checkpoint["model_config"])
-        if checkpoint_model != model_config or any(checkpoint.get(k) != v for k, v in expected.items()):
-            raise ValueError("LOOCV checkpoint settings differ from the saved fold")
+        record = weights[fold["fold"]]
+        held_out = fold["held_out_subject_id"]
+        if (record["held_out_subject_id"] != held_out
+                or record["training_subject_ids"] != fold["training_subject_ids"]
+                or record["model_config"] != model_config):
+            raise ValueError("LOOCV weights do not match saved fold identity")
         model = build_filters(model_config, cache["omega"])
-        model.load_checkpoint_state_dict(checkpoint["state_dict"])
-        replay = evaluate_filter(model, [subjects[fold["held_out_subject_id"]]], cache["omega"])[0]
-        for key in ("analytical_prediction", "learned_prediction", "Fe_graph"):
-            if (fold[key].shape != replay[key].shape
-                    or not torch.allclose(fold[key], replay[key], atol=1e-12, rtol=1e-12)):
-                raise ValueError(f"LOOCV checkpoint replay differs for {key}")
+        model.load_state_dict(record["state_dict"])
+        replay = evaluate_filter(model, [subjects[held_out]], cache["omega"])[0]
+        for key in ("analytical_prediction", "learned_prediction", "Fe_graph", "Fe_local"):
+            verify_values(fold[key], replay[key], key)
         for key in ("analytical_correlation", "learned_correlation", "correlation_difference"):
             if not math.isclose(fold[key], replay[key], abs_tol=1e-12, rel_tol=1e-12):
-                raise ValueError(f"LOOCV checkpoint replay differs for {key}")
+                raise ValueError(f"LOOCV weight replay differs for {key}")
+        verify_dense(fold.get("dense_filter"), dense_mlp_filters(model, model_config, [subjects[held_out]]))
         scores.append(replay)
     for field, key in (("mean_analytical_correlation", "analytical_correlation"),
                        ("mean_learned_correlation", "learned_correlation"),
@@ -194,12 +199,4 @@ def verify_loocv_checkpoints(run_dir, results, cache, config):
         expected_mean = math.fsum(row[key] for row in scores) / len(scores)
         if not math.isclose(results[field], expected_mean, abs_tol=1e-12, rel_tol=1e-12):
             raise ValueError(f"LOOCV summary differs from replay: {field}")
-
-
-def artifact_path(run_dir, relative_path):
-    path = Path(relative_path)
-    resolved = (run_dir / path).resolve()
-    if path.is_absolute() or not resolved.is_relative_to(run_dir) or not resolved.is_file():
-        raise ValueError(f"Missing or invalid run artifact: {relative_path}")
-    return resolved
 

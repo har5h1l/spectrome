@@ -48,7 +48,7 @@ def test_seeded_fit_matches_reference_trace(reference_cache, monkeypatch, activa
     models = []
     initial_states = []
     optimizer_steps = []
-    original_model = mlp_module.FeGraphMLP
+    original_model = mlp_module.FeMLP
     original_adam = torch.optim.Adam
 
     def capture_model(*args, **kwargs):
@@ -85,11 +85,11 @@ def test_seeded_fit_matches_reference_trace(reference_cache, monkeypatch, activa
             })
             return result
 
-    monkeypatch.setattr("spectrome.filters.mlp.FeGraphMLP", capture_model)
+    monkeypatch.setattr("spectrome.filters.mlp.FeMLP", capture_model)
     monkeypatch.setattr(torch.optim, "Adam", RecordingAdam)
     model, history = train_filter(
         training, reference_cache["omega"],
-        {**fixture["model"], "activation": activation},
+        {"filters": {"graph": {"type": "mlp", **fixture["model"], "activation": activation}}},
         {
             "epochs": fixture["training"]["steps"],
             "learning_rate": fixture["training"]["learning_rate"],

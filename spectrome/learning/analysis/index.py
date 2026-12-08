@@ -1,118 +1,93 @@
-"""Write the run index: ``results/runs.csv`` and the run table in ``results/README.md``.
-
-Run with ``python -m spectrome.learning.analysis.index``. Reads only saved
-``config.json`` records, subject score tables and nested results; it trains
-and replays nothing. Old IDs (``basic_mlp_N``,
-``filter_ladder_*``) are carried over from the existing ``runs.csv``; a new
-run gets an empty old ID.
-The README table sits between the ``runs:start`` and ``runs:end`` markers.
-"""
+"""Write the canonical run index from saved run records."""
 
 import argparse
 import csv
-import json
-import re
 from pathlib import Path
 
 from spectrome.filters import display_name
 
-from ..paths import RESULTS
+from .loading import load_run_config, load_saved_object
 from .reports import write_csv
+from ..paths import RESULTS
 
 START, END = "<!-- runs:start -->", "<!-- runs:end -->"
-# Table order: run groups as a reader meets them, then old run number, then learning rate.
-GROUP_ORDER = ("mlp/sweep", "mlp/tau_e", "mlp", "gamma/cohort_tau", "gamma/cohort_tau_gain",
-               "gamma/generalized", "per_bin")
+SIZES = {(32,): "small", (128,) * 3: "medium", (128,) * 5: "large"}
 
 
-def _run_dirs(root):
-    return sorted(path.parent for path in root.rglob("config.json")
-                  if "caches" not in path.relative_to(root).parts
-                  and "analysis" not in path.relative_to(root).parts)
+def select_runs(root=RESULTS, *, experiment=None):
+    """Read completed run records from the index, optionally by experiment."""
+    with (Path(root) / "runs.csv").open(newline="", encoding="utf-8") as stream:
+        return [row for row in csv.DictReader(stream)
+                if row["status"] == "complete" and (experiment is None or row["experiment"] == experiment)]
 
 
-def _row_order(row):
-    group = row["run"].rsplit("/", 1)[0] if "/" in row["run"] else ""
-    rank = GROUP_ORDER.index(group) if group in GROUP_ORDER else len(GROUP_ORDER)
-    number = re.match(r"basic_mlp_(\d+)", row["old_id"])
-    rate = row["learning_rate"] if row["learning_rate"] != "" else 0.0
-    return (rank, group, int(number.group(1)) if number else -1, rate, row["run"])
-
-
-def _improved(run_dir):
-    table = run_dir / "tables/subject_scores.csv"
-    with table.open(newline="", encoding="utf-8") as stream:
-        rows = list(csv.DictReader(stream))
-    return sum(float(row["correlation_difference"]) > 0 for row in rows), len(rows)
-
-
-def run_row(root, run_dir, old_ids):
-    """One index row from a run's saved records."""
-    config = json.loads((run_dir / "config.json").read_text())
+def run_row(root, run_dir):
+    """One index row from a saved configuration and completed evaluation."""
+    config = load_run_config(run_dir)
     run = run_dir.relative_to(root).as_posix()
-    row = {"run": run, "old_id": old_ids.get(run, ""), "family": run.split("/")[0],
-           "status": config.get("status"), "cache": Path(config["cache_path"]).name}
-    if config.get("evaluation") == "nested_cross_validation":
-        summary = json.loads((run_dir / config["results_path"]).read_text())["outer_summary"]
-        return {**row, "evaluation": "nested", "filter": "MLP (selected)", "epochs": "",
-                "learning_rate": "", "seed": config["protocol"]["training_seed"],
+    old_id = config.get("original", {}).get("old_id", "")
+    row = {"run": run, "old_id": old_id, "experiment": run.split("/")[0],
+           "status": config["status"], "cache_sha256": config["cache_sha256"]}
+    if config["evaluation"] == "nested_cross_validation":
+        summary = load_saved_object(run_dir / "results.pt")["outer_summary"]
+        return {**row, "evaluation": "nested", "filter": "MLP (selected)",
+                "graph_filter": "mlp", "local_filter": "analytical", "size": "",
+                "hidden_sizes": "", "harmonics": 0, "local_harmonics": "",
+                "tau_e_conditioned": False, "epochs": "", "learning_rate": "",
+                "seed": config["protocol"]["training_seed"],
                 "n_subjects": summary["n_subject_predictions"],
                 "mean_analytical_r": summary["mean_analytical_r"],
                 "mean_learned_r": summary["mean_selected_mlp_r"],
                 "mean_gain_r": summary["mean_raw_r_difference"], "n_improved": ""}
     training = config["training_config"]
-    improved, n_subjects = _improved(run_dir)
+    filters = config["model_config"]["filters"]
+    graph, local = filters["graph"], filters["local"]
+    widths = graph.get("hidden_sizes", local.get("hidden_sizes", []))
+    with (run_dir / "tables/subject_scores.csv").open(newline="", encoding="utf-8") as stream:
+        scores = list(csv.DictReader(stream))
     return {**row, "evaluation": "loocv", "filter": display_name(config["model_config"]),
+            "graph_filter": graph["type"], "local_filter": local["type"],
+            "size": SIZES.get(tuple(widths), ""), "hidden_sizes": str(widths) if widths else "",
+            "harmonics": graph.get("harmonics", 0),
+            "local_harmonics": (graph.get("harmonics", 0) if local["type"] == "shared"
+                                else local.get("harmonics", "")),
+            "tau_e_conditioned": graph.get("tau_e_conditioned", False),
             "epochs": training["epochs"], "learning_rate": training["learning_rate"],
-            "seed": training["seed"], "n_subjects": n_subjects,
+            "seed": training["seed"], "n_subjects": len(scores),
             "mean_analytical_r": config["mean_analytical_correlation"],
             "mean_learned_r": config["mean_learned_correlation"],
-            "mean_gain_r": config["mean_correlation_difference"], "n_improved": improved}
+            "mean_gain_r": config["mean_correlation_difference"],
+            "n_improved": sum(float(item["correlation_difference"]) > 0 for item in scores)}
 
 
-def _architecture(root, row):
-    if row["evaluation"] == "nested":
-        return "six candidates"
-    model = json.loads((root / row["run"] / "config.json").read_text())["model_config"]
-    if "filters" in model:
-        return ""
-    tau = " + τe input" if model.get("tau_e_conditioned") else ""
-    return f"{model['hidden_sizes']} {model.get('activation') or 'tanh'}{tau}"
-
-
-def markdown_table(root, rows):
-    lines = ["| Run | Old ID | Filter | Layers | Epochs | LR | Mean r | Gain vs. analytical | Improved |",
-             "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |"]
+def markdown_table(rows):
+    lines = ["| Run | Filter | Layers | Epochs | LR | Mean r | Gain vs. analytical | Improved |",
+             "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |"]
     for row in rows:
         improved = f"{row['n_improved']}/{row['n_subjects']}" if row["n_improved"] != "" else ""
-        lines.append(f"| `{row['run']}` | {row['old_id']} | {row['filter']} | "
-                     f"{_architecture(root, row)} | {row['epochs']} | {row['learning_rate']} | "
+        lines.append(f"| [`{row['run']}`]({row['run']}/summary.md) | {row['filter']} | "
+                     f"{row['hidden_sizes']} | {row['epochs']} | {row['learning_rate']} | "
                      f"{row['mean_learned_r']:.6f} | {row['mean_gain_r']:+.6f} | {improved} |")
     return "\n".join(lines)
 
 
 def write_index(root=RESULTS):
     root = Path(root)
-    old_ids = {}
-    index_path = root / "runs.csv"
-    if index_path.is_file():
-        with index_path.open(newline="", encoding="utf-8") as stream:
-            old_ids = {row["run"]: row["old_id"] for row in csv.DictReader(stream)}
-    rows = sorted((run_row(root, run_dir, old_ids) for run_dir in _run_dirs(root)), key=_row_order)
+    rows = [run_row(root, path.parent) for path in sorted(root.rglob("config.json"))
+            if load_run_config(path.parent)["status"] == "complete"]
     write_csv(root / "runs.csv", rows)
     readme = root / "README.md"
     if readme.is_file():
-        text = readme.read_text(encoding="utf-8")
-        if START in text and END in text:
-            head, rest = text.split(START, 1)
+        content = readme.read_text(encoding="utf-8")
+        if START in content and END in content:
+            head, rest = content.split(START, 1)
             _, tail = rest.split(END, 1)
-            readme.write_text(f"{head}{START}\n{markdown_table(root, rows)}\n{END}{tail}",
-                              encoding="utf-8")
+            readme.write_text(f"{head}{START}\n{markdown_table(rows)}\n{END}{tail}", encoding="utf-8")
     return rows
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results", type=Path, default=RESULTS)
     args = parser.parse_args(argv)
     rows = write_index(args.results)

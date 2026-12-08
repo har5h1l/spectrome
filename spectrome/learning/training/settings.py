@@ -8,41 +8,11 @@ from spectrome.filters import normalize_config
 
 
 
-DEFAULT_PARAMETERS = {
-    "hidden_sizes": (8,), "omega_scale": 2 * math.pi * 45,
-    "epochs": 100, "learning_rate": 1e-3, "seed": 7, "activation": "tanh",
-    "tau_e_conditioned": False,
-}
-
-
-FILTERS_PARAMETERS = {"filters", "epochs", "learning_rate", "seed"}
-
-
 def validate_fit_settings(model_config, training_config):
-    """Check all settings before creating a model or starting any fit.
-
-    ``model_config`` is the legacy flat MLP form or a ``filters`` config. For a
-    ``filters`` config this checks structure only; each filter checks its own
-    values when built.
-    """
-    if "filters" in model_config:
-        normalize_config(model_config)
-    elif set(model_config) not in ({"hidden_sizes", "omega_scale", "activation"},
-                                    {"hidden_sizes", "omega_scale", "activation", "tau_e_conditioned"}):
-        raise ValueError("model_config must specify hidden_sizes, omega_scale, activation, and optional tau_e_conditioned")
-    if not isinstance(model_config.get("tau_e_conditioned", False), bool):
-        raise ValueError("tau_e_conditioned must be a boolean")
+    """Check fit settings before starting optimization."""
+    normalize_config(model_config)
     if set(training_config) != {"epochs", "learning_rate", "seed"}:
         raise ValueError("training_config must specify epochs, learning_rate, and seed")
-    if "filters" not in model_config:
-        widths = model_config["hidden_sizes"]
-        if not widths or any(isinstance(size, bool) or not isinstance(size, int) or size < 1
-                             for size in widths):
-            raise ValueError("hidden_sizes must contain positive integer widths")
-        if model_config["activation"] not in {"tanh", "sigmoid"}:
-            raise ValueError("activation must be tanh or sigmoid")
-        if not 0 < float(model_config["omega_scale"]) < math.inf:
-            raise ValueError("omega_scale must be finite and positive (rad/s)")
     epochs = training_config["epochs"]
     if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 1:
         raise ValueError("epochs must be a positive integer")
@@ -77,21 +47,14 @@ def normalize_candidates(candidates, training_seed):
         seen.add(candidate_id)
         model_config = candidate["model_config"]
         training_config = candidate["training_config"]
-        if set(model_config) not in ({"hidden_sizes", "omega_scale", "activation"},
-                                      {"hidden_sizes", "omega_scale", "activation", "tau_e_conditioned"}):
-            raise ValueError(f"{candidate_id}: complete model_config is required")
         if set(training_config) != {"epochs", "learning_rate"}:
             raise ValueError(f"{candidate_id}: training_config must specify epochs and learning_rate only")
         validate_fit_settings(model_config, {**training_config, "seed": training_seed})
-        if model_config.get("tau_e_conditioned", False):
+        if any(options.get("tau_e_conditioned") for options in normalize_config(model_config).values()):
             raise ValueError("Nested cross-validation does not support tau_e_conditioned models")
         normalized.append({
             "candidate_id": candidate_id,
-            "model_config": {
-                "hidden_sizes": list(model_config["hidden_sizes"]),
-                "omega_scale": float(model_config["omega_scale"]),
-                "activation": model_config["activation"],
-            },
+            "model_config": {"filters": normalize_config(model_config)},
             "training_config": {
                 "epochs": training_config["epochs"],
                 "learning_rate": float(training_config["learning_rate"]),

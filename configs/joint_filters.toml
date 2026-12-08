@@ -1,0 +1,124 @@
+title = "Joint graph and local filters"
+question = "Does learning both filters improve held-out spectral shape, and how do shared and separate MLPs compare with and without positional encoding?"
+cache = "results/caches/cohort.pt"
+cache_sha256 = "bd3effc80c0ba5640e9e4b9893e9921e17b85a176c5b5e0237828ca2898e53e1"
+
+[defaults]
+epochs = 5000
+learning_rate = 0.0003
+seed = 7
+
+[sizes]
+small = [32]
+medium = [128, 128, 128]
+large = [128, 128, 128, 128, 128]
+
+# Medium runs go first: noPE, then K8, then K4, for both architectures.
+
+[[runs]]
+id = "shared_mlp/medium_noPE"
+local = "shared"
+size = "medium"
+harmonics = 0
+
+[[runs]]
+id = "separate_mlps/medium_noPE"
+local = "mlp"
+size = "medium"
+harmonics = 0
+
+[[runs]]
+id = "shared_mlp/medium_K8"
+local = "shared"
+size = "medium"
+harmonics = 8
+
+[[runs]]
+id = "separate_mlps/medium_K8"
+local = "mlp"
+size = "medium"
+harmonics = 8
+
+[[runs]]
+id = "shared_mlp/medium_K4"
+local = "shared"
+size = "medium"
+harmonics = 4
+
+[[runs]]
+id = "separate_mlps/medium_K4"
+local = "mlp"
+size = "medium"
+harmonics = 4
+
+[[runs]]
+id = "shared_mlp/small_noPE"
+local = "shared"
+size = "small"
+harmonics = 0
+
+[[runs]]
+id = "separate_mlps/small_noPE"
+local = "mlp"
+size = "small"
+harmonics = 0
+
+[[runs]]
+id = "shared_mlp/small_K8"
+local = "shared"
+size = "small"
+harmonics = 8
+
+[[runs]]
+id = "separate_mlps/small_K8"
+local = "mlp"
+size = "small"
+harmonics = 8
+
+[[runs]]
+id = "shared_mlp/small_K4"
+local = "shared"
+size = "small"
+harmonics = 4
+
+[[runs]]
+id = "separate_mlps/small_K4"
+local = "mlp"
+size = "small"
+harmonics = 4
+
+[[runs]]
+id = "shared_mlp/large_noPE"
+local = "shared"
+size = "large"
+harmonics = 0
+
+[[runs]]
+id = "separate_mlps/large_noPE"
+local = "mlp"
+size = "large"
+harmonics = 0
+
+[[runs]]
+id = "shared_mlp/large_K8"
+local = "shared"
+size = "large"
+harmonics = 8
+
+[[runs]]
+id = "separate_mlps/large_K8"
+local = "mlp"
+size = "large"
+harmonics = 8
+
+[[runs]]
+id = "shared_mlp/large_K4"
+local = "shared"
+size = "large"
+harmonics = 4
+
+[[runs]]
+id = "separate_mlps/large_K4"
+local = "mlp"
+size = "large"
+harmonics = 4

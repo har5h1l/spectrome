@@ -1,1 +1,1 @@
-"""Model fitting and checkpoint operations."""
+"""Model fitting and fitted-weight records."""

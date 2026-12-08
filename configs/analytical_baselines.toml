@@ -1,0 +1,56 @@
+title = "Analytical baseline relaxations"
+question = "How far do parametric relaxations get?"
+cache = "results/caches/cohort.pt"
+cache_sha256 = "bd3effc80c0ba5640e9e4b9893e9921e17b85a176c5b5e0237828ca2898e53e1"
+
+[defaults]
+epochs = 5000
+learning_rate = 0.0003
+seed = 7
+init = { tau = 0.01, gain = 1.0, shape = 2.0 }
+
+[[runs]]
+id = "gamma/shared_tau_lr1e-3"
+graph = "gamma"
+learn = ["tau"]
+learning_rate = 0.001
+
+[[runs]]
+id = "gamma/shared_tau_lr1e-2"
+graph = "gamma"
+learn = ["tau"]
+learning_rate = 0.01
+
+[[runs]]
+id = "gamma/shared_tau_gain_lr1e-3"
+graph = "gamma"
+learn = ["tau", "gain"]
+learning_rate = 0.001
+
+[[runs]]
+id = "gamma/shared_tau_gain_lr1e-2"
+graph = "gamma"
+learn = ["tau", "gain"]
+learning_rate = 0.01
+
+[[runs]]
+id = "gamma/free_tau_gain_shape_lr1e-3"
+graph = "gamma"
+learn = ["tau", "gain", "shape"]
+learning_rate = 0.001
+
+[[runs]]
+id = "gamma/free_tau_gain_shape_lr1e-2"
+graph = "gamma"
+learn = ["tau", "gain", "shape"]
+learning_rate = 0.01
+
+[[runs]]
+id = "per_bin/lr1e-3"
+graph = "per_bin"
+learning_rate = 0.001
+
+[[runs]]
+id = "per_bin/lr1e-2"
+graph = "per_bin"
+learning_rate = 0.01

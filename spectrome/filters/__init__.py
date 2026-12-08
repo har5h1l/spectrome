@@ -9,8 +9,8 @@ from .common import (
     FILTER_TYPES, TARGETS, FilterSet, build_filters, display_name, normalize_config,
 )
 from .gamma import GammaFilter, gamma_kernel
-from .mlp import FeGraphMLP
+from .mlp import FeMLP
 from .per_bin import PerBinFilter
 
-__all__ = ["FILTER_TYPES", "TARGETS", "FeGraphMLP", "FilterSet", "GammaFilter",
+__all__ = ["FILTER_TYPES", "TARGETS", "FeMLP", "FilterSet", "GammaFilter",
            "PerBinFilter", "build_filters", "display_name", "gamma_kernel", "normalize_config"]

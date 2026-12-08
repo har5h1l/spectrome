@@ -62,7 +62,7 @@ The objective is to evaluate both predictive performance and the implications of
 | `spectrome/forward/network_transfer_torch.py`         | Differentiable PyTorch implementation of the SGM forward model                     |
 | `spectrome/filters/`                                  | Analytical and learned filter architectures                                        |
 | [`spectrome/learning/`](spectrome/learning/README.md) | Data preparation, training, cross-validation, evaluation, and statistical analysis |
-| `configs/`                                            | Experimental configurations and training protocols                                 |
+| `configs/`                                            | Named TOML experiments and evaluation protocols                                 |
 | [`results/`](results/README.md)                       | Experiment index and locally generated results                                     |
 | `presentations/`                                      | Research presentations and results-packet generation                               |
 | `spectrome/notebooks/`                                | Examples and analyses from the original Spectrome implementation                   |

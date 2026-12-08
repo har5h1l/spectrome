@@ -7,7 +7,7 @@ import torch
 
 from spectrome.filters import display_name
 
-from .loading import validate_loocv_results, load_saved_object
+from .loading import validate_loocv_results
 from .reports import (
     normalize_spectra, analytical_graph_filter, prepare_cohort_plot_series, subject_plot_rows,
 )
@@ -18,8 +18,8 @@ OBSERVED_COLOR = "black"
 
 
 @torch.no_grad()
-def plot_results(results, cache, output_dir, *, region_rows=None):
-    """Save 300-dpi PNG diagnostics for every subject, without outcome selection.
+def plot_results(results, cache, output_dir, *, region_rows=None, per_subject=False):
+    """Save summary figures and optionally diagnostics for every subject.
 
     Spectrum overlays use the loss transformation followed by unit-norm
     normalization, matching Pearson correlation's shape comparison. Default
@@ -28,37 +28,37 @@ def plot_results(results, cache, output_dir, *, region_rows=None):
     results, cache, subjects = validate_loocv_results(results, cache)
     histories = [fold["history"] for fold in results["folds"]]
     return _plot_evaluation(results["folds"], histories, cache, subjects, output_dir,
-                            label=display_name(results["model_config"]), region_rows=region_rows)
+                            label=display_name(results["model_config"]), region_rows=region_rows, per_subject=per_subject)
 
 
 @torch.no_grad()
-def plot_nested_results(run_dir, results, cache, output_dir):
+def plot_nested_results(results, cache, output_dir, *, per_subject=False):
     """Draw checked outer predictions; count each refit once in loss curves.
 
-    The report loader must verify checkpoints and saved predictions first.
+    The report loader must verify weights and saved predictions first.
     Inner validation scores do not enter these plots.
     """
     subjects = {subject["subject_id"]: subject for subject in cache["subjects"]}
     subject_records, histories = [], []
     for outer in results["outer_folds"]:
-        predictions = load_saved_object(Path(run_dir) / outer["prediction_path"])
         histories.append(outer["outer_refit"]["training_history"])
         for row in outer["outer_subject_records"]:
             subject_records.append({
                 "held_out_subject_id": row["subject_id"],
                 "analytical_correlation": row["analytical_r"],
                 "learned_correlation": row["learned_r"],
-                **predictions["subject_predictions"][row["subject_id"]],
+                **outer["subject_predictions"][row["subject_id"]],
             })
     # Keep the source cohort order, including when an outer fold has several subjects.
     by_id = {row["held_out_subject_id"]: row for row in subject_records}
     subject_records = [by_id[subject["subject_id"]] for subject in cache["subjects"]]
-    return _plot_evaluation(subject_records, histories, cache, subjects, output_dir, label="MLP")
+    return _plot_evaluation(subject_records, histories, cache, subjects, output_dir, label="MLP",
+                            per_subject=per_subject)
 
 
 @torch.no_grad()
 def _plot_evaluation(subject_records, histories, cache, subjects, output_dir, *, label,
-                     region_rows=None):
+                     region_rows=None, per_subject=False):
     """Share figure styling across fixed and nested held-out evaluations.
 
     ``label`` names the learned filter in legends and axes (``display_name``).
@@ -93,7 +93,8 @@ def _plot_evaluation(subject_records, histories, cache, subjects, output_dir, *,
         _plot_training_curves(histories, plt, save)
         _plot_subject_scores(subject_records, label, plt, save, panels)
         _plot_cohort_spectra(subject_records, label, cache, subjects, plt, save)
-        _plot_subject_figures(subject_records, label, cache, subjects, region_rows, plt, save, panels)
+        if per_subject:
+            _plot_subject_figures(subject_records, label, cache, subjects, region_rows, plt, save, panels)
     return paths
 
 
@@ -217,16 +218,22 @@ def _plot_subject_figures(subject_records, learned_label, cache, subjects, regio
         panels(axes)
         save(figure, f"{folder}/spectra")
 
-        figure, axes = plt.subplots(1, 2, figsize=(6, 2.8), sharex=True, layout="constrained")
+        slots = [(target, record[f"Fe_{target}"]) for target in ("graph", "local")
+                 if record[f"Fe_{target}"] is not None]
+        figure, axes = plt.subplots(len(slots), 2, figsize=(6, 2.8 * len(slots)), sharex=True,
+                                    squeeze=False, layout="constrained")
         baseline = analytical_graph_filter(subject, cache["frequencies_hz"]).numpy()
-        for label, values, color, linestyle in (
-            ("Analytical", baseline, ANALYTICAL_COLOR, "--"),
-            (learned_label, record["Fe_graph"].numpy(), LEARNED_COLOR, "-"),
-        ):
-            axes[0].plot(frequencies, np.abs(values), label=label, color=color, linestyle=linestyle)
-            axes[1].plot(frequencies, np.unwrap(np.angle(values)), label=label, color=color, linestyle=linestyle)
-        axes[0].set(xlabel="Frequency (Hz)", ylabel="Filter magnitude")
-        axes[1].set(xlabel="Frequency (Hz)", ylabel="Phase (rad)")
-        axes[1].legend(frameon=False)
+        for (target, learned), (magnitude, phase) in zip(slots, axes):
+            for label, values, color, linestyle in (
+                ("Analytical", baseline, ANALYTICAL_COLOR, "--"),
+                (learned_label, learned.numpy(), LEARNED_COLOR, "-"),
+            ):
+                magnitude.plot(frequencies, np.abs(values), label=label, color=color, linestyle=linestyle)
+                phase.plot(frequencies, np.unwrap(np.angle(values)), label=label, color=color, linestyle=linestyle)
+            magnitude.set(ylabel=f"{target.capitalize()} magnitude")
+            phase.set(ylabel="Phase (rad)")
+            phase.legend(frameon=False)
+        for axis in axes[-1]:
+            axis.set_xlabel("Frequency (Hz)")
         panels(axes)
         save(figure, f"{folder}/filter")

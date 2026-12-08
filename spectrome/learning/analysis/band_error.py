@@ -30,25 +30,14 @@ from pathlib import Path
 
 import numpy as np
 
-from ..paths import RESULTS, repo_relative, resolve_cache_path
+from ..paths import RESULTS, repo_relative, repo_path
 from ..spectra import transform_spectra
 from .loading import validate_loocv_results
+from .index import select_runs
 
 BANDS = (("delta", 2.0, 4.0), ("theta", 4.0, 8.0), ("alpha", 8.0, 13.0),
          ("beta", 13.0, 30.0), ("gamma", 30.0, float("inf")))
 SUM_TOLERANCE = 1e-10
-
-# Default run set: every learned rung at both rates, the reference MLPs and
-# the best tau_e-input MLP. The analytical baseline comes from each run.
-DEFAULT_RUNS = (
-    "gamma/cohort_tau/lr1e-3", "gamma/cohort_tau/lr1e-2",
-    "gamma/cohort_tau_gain/lr1e-3", "gamma/cohort_tau_gain/lr1e-2",
-    "gamma/generalized/lr1e-3", "gamma/generalized/lr1e-2",
-    "per_bin/lr1e-3", "per_bin/lr1e-2",
-    "mlp/sweep/h128x5_tanh_e5000_lr3e-4", "mlp/sweep/h128x5_tanh_e5000_lr1e-3",
-    "mlp/tau_e/h64x5_tanh_e5000_lr3e-4",
-)
-
 
 def frequency_error(prediction, target):
     """Return ``e`` [R, F] with ``e.sum(-1) == 1 - r`` for each region."""
@@ -74,7 +63,7 @@ def run_frequency_errors(run_dir):
     """Return per-subject per-frequency misfit [S, F] for analytical and learned fits."""
     run_dir = Path(run_dir)
     config = json.loads((run_dir / "config.json").read_text())
-    cache_path = resolve_cache_path(run_dir, config["cache_path"])
+    cache_path = repo_path(config["cache_path"])
     if hashlib.sha256(cache_path.read_bytes()).hexdigest() != config["cache_sha256"]:
         raise ValueError(f"{run_dir}: cache hash differs from config.json")
     results, cache, subjects = validate_loocv_results(run_dir / config["results_path"], cache_path)
@@ -121,7 +110,7 @@ def band_rows(run, errors):
 
 def _write_csv(path, rows):
     with path.open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
         writer.writeheader()
         for row in rows:
             writer.writerow({key: f"{value:.6g}" if isinstance(value, float) else value
@@ -156,12 +145,20 @@ def _plot(path, frequencies, runs):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("runs", nargs="*", default=DEFAULT_RUNS,
+    parser.add_argument("runs", nargs="*",
                         help="run folders relative to results/")
+    parser.add_argument("--experiment")
     parser.add_argument("--output", type=Path, default=RESULTS / "analysis/band_error")
     args = parser.parse_args(argv)
     args.output.mkdir(parents=True, exist_ok=True)
-    runs = {run: run_frequency_errors(RESULTS / run) for run in args.runs}
+    available = {row["run"]: row for row in select_runs(experiment=args.experiment)
+                 if row["evaluation"] == "loocv"}
+    selected = args.runs or list(available)
+    if not selected or len(set(selected)) != len(selected) or not set(selected) <= set(available):
+        parser.error("select unique completed LOOCV runs from runs.csv")
+    if len({available[run]["cache_sha256"] for run in selected}) != 1:
+        parser.error("selected runs must use the same cache")
+    runs = {run: run_frequency_errors(RESULTS / run) for run in selected}
     frequencies = next(iter(runs.values()))["frequencies_hz"]
     baselines = [errors["analytical"] for errors in runs.values()]
     if any(not np.allclose(b, baselines[0], atol=1e-12) for b in baselines):

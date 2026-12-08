@@ -1,38 +1,25 @@
 """Train a fixed configuration with leave-one-subject-out folds."""
 
 import json
-import math
-import os
 from pathlib import Path
 
 import torch
 
 from ..data.data import prepare_spectral_subject
 from ..data.helpers import validate_training_cache
-from ..spectra import SCORING_ID, evaluate_filter, subject_correlation
-from .records import save_fold_checkpoint
+from ..spectra import SCORING_ID, dense_mlp_filters, evaluate_filter, subject_correlation
+from .nested_cv import report_epoch_progress
+from .records import RUN_FORMAT, fitted_state, save_torch_atomic, weights_record
+from .settings import validate_fit_settings
 from .training import train_filter
 
 
-def run_loocv(cache, output_path, *, hidden_sizes=None, omega_scale=None,
-                 epochs, learning_rate, seed, checkpoint_dir=None, activation="tanh",
-                 tau_e_conditioned=False, filters=None):
-    """Fit and evaluate a fixed configuration with leave-one-subject-out folds.
-
-    Give ``filters`` (a ``filters`` config, see ``spectrome.filters``) or the
-    flat MLP settings ``hidden_sizes`` and ``omega_scale``.
-    """
-    if filters is None and (hidden_sizes is None or omega_scale is None):
-        raise ValueError("Give filters, or both hidden_sizes and omega_scale")
-    if filters is not None:
-        # Saved results and config.json must hold the same plain JSON values
-        # (tuples become lists); do it once so verification compares like with like.
-        filters = json.loads(json.dumps(filters))
+def run_loocv(cache, output_dir, *, model_config, training_config, cache_sha256):
+    """Fit the declared settings and save one results and one weights artifact."""
+    model_config = json.loads(json.dumps(model_config))
+    validate_fit_settings(model_config, training_config)
+    epochs = training_config["epochs"]
     forward_hash = validate_training_cache(cache)
-    if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 1:
-        raise ValueError("epochs must be a positive integer")
-    if isinstance(learning_rate, bool) or not math.isfinite(float(learning_rate)) or learning_rate <= 0:
-        raise ValueError("learning_rate must be finite and positive")
     subjects = cache["subjects"]
     subject_ids = [subject["subject_id"] for subject in subjects]
     if len(subjects) < 2 or len(set(subject_ids)) != len(subject_ids):
@@ -41,28 +28,15 @@ def run_loocv(cache, output_path, *, hidden_sizes=None, omega_scale=None,
     with torch.no_grad():
         analytical_scores = [subject_correlation(subject).item() for subject in subjects]
     omega = cache["omega"]
-    output_path = Path(output_path)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    checkpoint_dir = Path(checkpoint_dir) if checkpoint_dir is not None else output_path.parent
-    checkpoint_dir.mkdir(parents=True, exist_ok=True)
-
-    if filters is not None:
-        model_config = saved_model_config = {"filters": filters}
-    else:
-        hidden_sizes = tuple(hidden_sizes)
-        model_config = {"hidden_sizes": hidden_sizes, "omega_scale": omega_scale,
-                        "activation": activation, "tau_e_conditioned": tau_e_conditioned}
-        saved_model_config = {"hidden_sizes": list(hidden_sizes),
-                              "omega_scale": float(omega_scale),
-                              "activation": activation,
-                              "tau_e_conditioned": tau_e_conditioned}
-    training_config = {"epochs": epochs, "learning_rate": learning_rate, "seed": seed}
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    weights = weights_record("leave_one_subject_out", cache_sha256)
     metadata = {
-        "format_version": 1,
+        "format_version": RUN_FORMAT,
         "evaluation": "leave_one_subject_out",
-        "model_config": saved_model_config,
-        "training_config": {"epochs": epochs, "learning_rate": learning_rate,
-                            "seed": seed, "optimizer": "Adam"},
+        "model_config": model_config,
+        "cache_sha256": cache_sha256,
+        "training_config": {**training_config, "optimizer": "Adam"},
         "selection_rule": "final epoch of fixed budget; no held-out selection",
         "frequencies_hz": cache["frequencies_hz"],
         "preprocessing_id": cache["preprocessing_id"],
@@ -79,13 +53,11 @@ def run_loocv(cache, output_path, *, hidden_sizes=None, omega_scale=None,
         training_subjects = [subject for index, subject in enumerate(subjects)
                              if index != held_out_index]
 
-        def report_epoch(entry):
-            print(f"fold={held_out_index + 1}/{len(subjects)} epoch={entry['epoch']} "
-                  f"train_loss={entry['train_loss_before_step']:.6f}", flush=True)
-
+        label = f"fold={held_out_index + 1}/{len(subjects)} subject={held_out['subject_id']}"
+        print(f"Starting {label}", flush=True)
         model, history = train_filter(
             training_subjects, omega, model_config, training_config,
-            on_epoch=report_epoch,
+            on_epoch=report_epoch_progress(label, epochs),
         )
         evaluation = evaluate_filter(model, [held_out], omega)[0]
         with torch.no_grad():
@@ -104,7 +76,6 @@ def run_loocv(cache, output_path, *, hidden_sizes=None, omega_scale=None,
                                        for subject in training_subjects]
             learned_training_score = torch.stack(train_filter_scores).mean().item()
 
-        fold_path = checkpoint_dir / f"{output_path.stem}.fold-{held_out_index + 1:03d}.pt"
         fold = {
             "fold": held_out_index + 1,
             "held_out_subject_id": held_out["subject_id"],
@@ -120,11 +91,18 @@ def run_loocv(cache, output_path, *, hidden_sizes=None, omega_scale=None,
             "analytical_prediction": evaluation["analytical_prediction"],
             "learned_prediction": evaluation["learned_prediction"],
             "Fe_graph": evaluation["Fe_graph"],
-            "checkpoint_path": os.path.relpath(fold_path.resolve(), output_path.resolve().parent),
+            "Fe_local": evaluation["Fe_local"],
         }
-        save_fold_checkpoint(
-            fold_path, metadata, fold, model.checkpoint_state_dict()
-        )
+        dense = dense_mlp_filters(model, model_config, [held_out])
+        if dense is not None:
+            fold["dense_filter"] = dense
+        weights["folds"][fold["fold"]] = {
+            "held_out_subject_id": fold["held_out_subject_id"],
+            "training_subject_ids": fold["training_subject_ids"],
+            "model_config": model_config, "state_dict": fitted_state(model),
+        }
+        save_torch_atomic(output_dir / "weights.pt", weights)
+        print(f"Finished {label}", flush=True)
         folds.append(fold)
 
     results = {
@@ -134,5 +112,5 @@ def run_loocv(cache, output_path, *, hidden_sizes=None, omega_scale=None,
         "mean_learned_correlation": sum(f["learned_correlation"] for f in folds) / len(folds),
         "mean_correlation_difference": sum(f["correlation_difference"] for f in folds) / len(folds),
     }
-    torch.save(results, output_path)
+    save_torch_atomic(output_dir / "results.pt", results)
     return results

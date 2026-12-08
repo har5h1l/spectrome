@@ -13,10 +13,26 @@ from spectrome.forward.network_transfer import network_transfer_local_alpha
 from spectrome.learning import spectra
 from spectrome.learning.data import data
 from spectrome.learning.data import generate_training_data, prepare_spectral_subject
-from spectrome.filters.mlp import FeGraphMLP
+from spectrome.filters import FeMLP, build_filters
 from spectrome.learning.spectra import predict_spectra
 from spectrome.learning.training.loocv import run_loocv
-from spectrome.learning.training.records import load_fold_checkpoint
+
+
+
+def fit_settings(epochs=2, activation="tanh"):
+    return {
+        "model_config": {"filters": {
+            "graph": {"type": "mlp", "hidden_sizes": [4], "omega_scale": 100,
+                      "activation": activation, "tau_e_conditioned": False, "harmonics": 0},
+            "local": {"type": "analytical"},
+        }},
+        "training_config": {"epochs": epochs, "learning_rate": 0.001, "seed": 7},
+        "cache_sha256": "test-cache",
+    }
+
+
+def saved_weights(directory, number):
+    return torch.load(directory / "weights.pt", weights_only=True)["folds"][number]
 
 
 @pytest.fixture(scope="module")
@@ -134,10 +150,9 @@ def test_loocv_folds_fresh_models_and_reload(small_cache, monkeypatch, tmp_path)
             optimizers.append(self)
 
     monkeypatch.setattr(torch.optim, "Adam", RecordingAdam)
-    output = tmp_path / "result.pt"
+    output = tmp_path
     before = small_cache["subjects"][0]["parameters"]["alpha"].clone()
-    result = run_loocv(small_cache, output, hidden_sizes=[4], omega_scale=100,
-                          epochs=2, learning_rate=0.001, seed=7)
+    result = run_loocv(small_cache, output, **fit_settings())
     ids = [subject["subject_id"] for subject in small_cache["subjects"]]
     assert len(result["folds"]) == len(optimizers) == len(ids)
     assert [fold["held_out_subject_id"] for fold in result["folds"]] == ids
@@ -149,33 +164,33 @@ def test_loocv_folds_fresh_models_and_reload(small_cache, monkeypatch, tmp_path)
     for index, fold in enumerate(result["folds"]):
         assert set(fold["training_subject_ids"]) == set(ids) - {ids[index]}
         assert len(fold["history"]) == fold["trained_epochs"] == 2
-        checkpoint = load_fold_checkpoint(output, fold)
-        model = FeGraphMLP(**checkpoint["model_config"])
-        model.load_state_dict(checkpoint["state_dict"])
+        weights = saved_weights(output, fold["fold"])
+        model = build_filters(weights["model_config"])
+        model.load_state_dict(weights["state_dict"])
         with torch.no_grad():
             predicted = predict_spectra(small_cache["subjects"][index], model(small_cache["omega"]))
         torch.testing.assert_close(predicted, fold["learned_prediction"])
-    saved = torch.load(output, weights_only=True)
+    saved = torch.load(output / "results.pt", weights_only=True)
     assert saved["mean_correlation_difference"] == pytest.approx(
         np.mean([fold["correlation_difference"] for fold in result["folds"]]))
     torch.testing.assert_close(before, small_cache["subjects"][0]["parameters"]["alpha"])
 
 
 def test_held_out_targets_cannot_change_its_trained_weights(small_cache, tmp_path):
-    settings = dict(hidden_sizes=[4], omega_scale=100, epochs=2, learning_rate=0.001, seed=7)
-    before = run_loocv(small_cache, tmp_path / "before.pt", **settings)
+    settings = fit_settings()
+    before = run_loocv(small_cache, tmp_path / "before", **settings)
     held_out = small_cache["subjects"][0]
     held_out["empirical_meg"] = held_out["empirical_meg"].flip(-1)
-    after = run_loocv(small_cache, tmp_path / "after.pt", **settings)
-    first = load_fold_checkpoint(tmp_path / "before.pt", before["folds"][0])
-    second = load_fold_checkpoint(tmp_path / "after.pt", after["folds"][0])
-    assert first["history"] == second["history"]
+    after = run_loocv(small_cache, tmp_path / "after", **settings)
+    first = saved_weights(tmp_path / "before", 1)
+    second = saved_weights(tmp_path / "after", 1)
+    assert before["folds"][0]["history"] == after["folds"][0]["history"]
     for name in first["state_dict"]:
         torch.testing.assert_close(first["state_dict"][name], second["state_dict"][name], rtol=0, atol=0)
 
 
 def test_loocv_rejects_single_subject_and_old_split_cache(small_cache, tmp_path):
-    settings = dict(hidden_sizes=[4], omega_scale=100, epochs=1, learning_rate=0.001, seed=7)
+    settings = fit_settings(epochs=1)
     with pytest.raises(ValueError, match="at least two"):
         run_loocv({**small_cache, "subjects": small_cache["subjects"][:1]},
                      tmp_path / "single.pt", **settings)
@@ -189,7 +204,7 @@ def test_prepared_spectra_and_gradients_match_full_response(small_cache, activat
     subject = small_cache["subjects"][0]
     prepared = prepare_spectral_subject(subject)
     torch.manual_seed(7)
-    model = FeGraphMLP((4,), 100, activation=activation)
+    model = FeMLP((4,), 100, activation=activation)
     values = model(small_cache["omega"])
     full = torch.stack([nt.evaluate_response_torch(graph, subject["parameters"], value)[3]
                         for graph, value in zip(subject["graphs"], values)], dim=-1)
@@ -216,20 +231,16 @@ def test_prepared_spectra_and_gradients_match_full_response(small_cache, activat
     assert "spectral_response" not in subject
 
 
-def test_final_training_scores_and_portable_checkpoints(small_cache, tmp_path):
+def test_final_training_scores_and_portable_weights(small_cache, tmp_path):
     import shutil
     directory = tmp_path / "original"
-    output = directory / "results.pt"
-    result = run_loocv(small_cache, output, hidden_sizes=(4,), omega_scale=100,
-                          epochs=2, learning_rate=0.001, seed=7, activation="sigmoid",
-                          checkpoint_dir=directory / "checkpoints")
+    result = run_loocv(small_cache, directory, **fit_settings(activation="sigmoid"))
     moved = tmp_path / "moved"
     shutil.move(directory, moved)
     for fold in result["folds"]:
-        assert not Path(fold["checkpoint_path"]).is_absolute()
-        checkpoint = load_fold_checkpoint(moved / "results.pt", fold)
-        model = FeGraphMLP(**checkpoint["model_config"])
-        model.load_state_dict(checkpoint["state_dict"])
+        weights = saved_weights(moved, fold["fold"])
+        model = build_filters(weights["model_config"])
+        model.load_state_dict(weights["state_dict"])
         training = [subject for subject in small_cache["subjects"]
                     if subject["subject_id"] in fold["training_subject_ids"]]
         with torch.no_grad():
@@ -240,7 +251,4 @@ def test_final_training_scores_and_portable_checkpoints(small_cache, tmp_path):
                 predict_spectra(subject), subject["empirical_meg"]) for subject in training]).mean()
         assert fold["learned_training_correlation"] == pytest.approx(learned.item(), abs=1e-12)
         assert fold["analytical_training_correlation"] == pytest.approx(analytical.item(), abs=1e-12)
-    # Historical absolute paths and missing activation retain their old behavior.
-    absolute = {"checkpoint_path": str((moved / result["folds"][0]["checkpoint_path"]).resolve())}
-    assert load_fold_checkpoint(moved / "results.pt", absolute)["model_config"]["activation"] == "sigmoid"
-    assert FeGraphMLP((4,), 100).activation == "tanh"
+    assert saved_weights(moved, 1)["model_config"]["filters"]["graph"]["activation"] == "sigmoid"

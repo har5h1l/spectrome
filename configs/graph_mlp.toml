@@ -1,0 +1,209 @@
+title = "Graph MLP"
+question = "Can learned graph filters improve spectral correlation?"
+cache = "results/caches/cohort.pt"
+cache_sha256 = "bd3effc80c0ba5640e9e4b9893e9921e17b85a176c5b5e0237828ca2898e53e1"
+
+[defaults]
+epochs = 5000
+learning_rate = 0.0003
+seed = 7
+
+[sizes]
+small = [32]
+medium = [128, 128, 128]
+large = [128, 128, 128, 128, 128]
+
+[[runs]]
+id = "sweep/h8_tanh_e100_lr1e-3"
+hidden_sizes = [8]
+epochs = 100
+learning_rate = 0.001
+
+[[runs]]
+id = "sweep/h8_sigmoid_e100_lr1e-3"
+hidden_sizes = [8]
+activation = "sigmoid"
+epochs = 100
+learning_rate = 0.001
+
+[[runs]]
+id = "sweep/h8_tanh_e500_lr1e-3"
+hidden_sizes = [8]
+epochs = 500
+learning_rate = 0.001
+
+[[runs]]
+id = "sweep/h8_sigmoid_e500_lr1e-3"
+hidden_sizes = [8]
+activation = "sigmoid"
+epochs = 500
+learning_rate = 0.001
+
+[[runs]]
+id = "sweep/h32_tanh_e100_lr1e-3"
+hidden_sizes = [32]
+epochs = 100
+learning_rate = 0.001
+
+[[runs]]
+id = "sweep/h32_sigmoid_e100_lr1e-3"
+hidden_sizes = [32]
+activation = "sigmoid"
+epochs = 100
+learning_rate = 0.001
+
+[[runs]]
+id = "sweep/h32_tanh_e500_lr1e-3"
+hidden_sizes = [32]
+epochs = 500
+learning_rate = 0.001
+
+[[runs]]
+id = "sweep/h32_sigmoid_e500_lr1e-3"
+hidden_sizes = [32]
+activation = "sigmoid"
+epochs = 500
+learning_rate = 0.001
+
+[[runs]]
+id = "sweep/h32x2_tanh_e100_lr1e-3"
+hidden_sizes = [32, 32]
+epochs = 100
+learning_rate = 0.001
+
+[[runs]]
+id = "sweep/h32x2_sigmoid_e100_lr1e-3"
+hidden_sizes = [32, 32]
+activation = "sigmoid"
+epochs = 100
+learning_rate = 0.001
+
+[[runs]]
+id = "sweep/h32x2_tanh_e500_lr1e-3"
+hidden_sizes = [32, 32]
+epochs = 500
+learning_rate = 0.001
+
+[[runs]]
+id = "sweep/h32x2_sigmoid_e500_lr1e-3"
+hidden_sizes = [32, 32]
+activation = "sigmoid"
+epochs = 500
+learning_rate = 0.001
+
+[[runs]]
+id = "sweep/h128x5_tanh_e5000_lr1e-3"
+hidden_sizes = [128, 128, 128, 128, 128]
+learning_rate = 0.001
+
+[[runs]]
+id = "sweep/h128x5_tanh_e5000_lr3e-4"
+hidden_sizes = [128, 128, 128, 128, 128]
+
+[[runs]]
+id = "sweep/h32_tanh_e5000_lr3e-4"
+hidden_sizes = [32]
+
+[[runs]]
+id = "sweep/h32x2_tanh_e5000_lr3e-4"
+hidden_sizes = [32, 32]
+
+[[runs]]
+id = "sweep/h256x5_tanh_e5000_lr3e-4"
+hidden_sizes = [256, 256, 256, 256, 256]
+
+[[runs]]
+id = "sweep/h128x7_tanh_e5000_lr3e-4"
+hidden_sizes = [128, 128, 128, 128, 128, 128, 128]
+
+[[runs]]
+id = "sweep/h128x3_tanh_e5000_lr3e-4"
+hidden_sizes = [128, 128, 128]
+
+[[runs]]
+id = "sweep/h64x5_tanh_e5000_lr3e-4"
+hidden_sizes = [64, 64, 64, 64, 64]
+
+[[runs]]
+id = "tau_e/h128x5_tanh_e5000_lr1e-3"
+hidden_sizes = [128, 128, 128, 128, 128]
+tau_e = true
+learning_rate = 0.001
+
+[[runs]]
+id = "tau_e/h128x5_tanh_e5000_lr3e-4"
+hidden_sizes = [128, 128, 128, 128, 128]
+tau_e = true
+
+[[runs]]
+id = "tau_e/h32_tanh_e5000_lr3e-4"
+hidden_sizes = [32]
+tau_e = true
+
+[[runs]]
+id = "tau_e/h32x2_tanh_e5000_lr3e-4"
+hidden_sizes = [32, 32]
+tau_e = true
+
+[[runs]]
+id = "tau_e/h256x5_tanh_e5000_lr3e-4"
+hidden_sizes = [256, 256, 256, 256, 256]
+tau_e = true
+
+[[runs]]
+id = "tau_e/h128x7_tanh_e5000_lr3e-4"
+hidden_sizes = [128, 128, 128, 128, 128, 128, 128]
+tau_e = true
+
+[[runs]]
+id = "tau_e/h128x3_tanh_e5000_lr3e-4"
+hidden_sizes = [128, 128, 128]
+tau_e = true
+
+[[runs]]
+id = "tau_e/h64x5_tanh_e5000_lr3e-4"
+hidden_sizes = [64, 64, 64, 64, 64]
+tau_e = true
+
+# Nested CV selects among earlier runs in this file.
+[[runs]]
+id = "nested_cv"
+outer_strategy = "grouped_kfold"
+outer_folds = 5
+inner_folds = 5
+split_seed = 1701
+training_seed = 7
+declared_comparisons = ["selected_mlp_vs_analytical"]
+candidates = ["sweep/h32_tanh_e500_lr1e-3", "sweep/h32x2_tanh_e500_lr1e-3", "sweep/h128x5_tanh_e5000_lr1e-3", "sweep/h128x5_tanh_e5000_lr3e-4", "sweep/h32_tanh_e5000_lr3e-4", "sweep/h32x2_tanh_e5000_lr3e-4"]
+
+# Graph-only positional encoding runs last, after the joint-filter runs.
+# The sweep supplies the matching runs without positional encoding.
+[[runs]]
+id = "positional_encoding/small_K8"
+size = "small"
+harmonics = 8
+
+[[runs]]
+id = "positional_encoding/small_K4"
+size = "small"
+harmonics = 4
+
+[[runs]]
+id = "positional_encoding/medium_K8"
+size = "medium"
+harmonics = 8
+
+[[runs]]
+id = "positional_encoding/medium_K4"
+size = "medium"
+harmonics = 4
+
+[[runs]]
+id = "positional_encoding/large_K8"
+size = "large"
+harmonics = 8
+
+[[runs]]
+id = "positional_encoding/large_K4"
+size = "large"
+harmonics = 4

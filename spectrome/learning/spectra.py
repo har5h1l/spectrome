@@ -9,6 +9,7 @@ from collections.abc import Mapping
 import torch
 from torch.nn import functional as F
 
+from spectrome.filters import normalize_config
 from spectrome.forward import network_transfer_torch as nt
 
 SCORING_ID = "mean_regional_pearson_magnitude_conv5_sqrt_floor1e-12_frequency_demean_v1"
@@ -150,3 +151,24 @@ def evaluate_filter(model, subjects, omega):
             "correlation_difference": learned_score - analytical_score,
         })
     return records
+
+
+@torch.no_grad()
+def dense_mlp_filters(model, model_config, subjects):
+    """Evaluate continuous learned MLPs at 0.1 Hz spacing from 2 to 45 Hz."""
+    configs = normalize_config(model_config)
+    targets = [target for target, options in configs.items() if options["type"] == "mlp"]
+    if not targets:
+        return None
+    hz = torch.arange(20, 451, dtype=torch.float64) / 10
+    result = {"frequencies_hz": hz, **{f"Fe_{target}": {} for target in targets}}
+    for subject in subjects:
+        for target in targets:
+            module = model.filters[target]
+            values = module(hz * (2 * torch.pi), subject["parameters"])
+            if not torch.isfinite(values).all():
+                raise ValueError(f"Nonfinite dense {target} filter")
+            result[f"Fe_{target}"][subject["subject_id"]] = values
+    if model.shared_local:
+        result["Fe_local"] = result["Fe_graph"]
+    return result

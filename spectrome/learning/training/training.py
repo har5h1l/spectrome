@@ -11,7 +11,7 @@ from .settings import validate_training_inputs, validate_loss, validate_gradient
 def train_filter(training_subjects, omega, model_config, training_config, *, on_epoch=None):
     """Fit one ``FilterSet`` and return it plus the pre-update loss history.
 
-    ``model_config`` is either config form accepted by ``build_filters``.
+    ``model_config`` declares the graph and local filters for ``build_filters``.
     ``training_subjects`` must already contain only the subjects used for the
     fit. This function does not make splits, inspect held-out subjects, choose
     settings, write files, or create plots.

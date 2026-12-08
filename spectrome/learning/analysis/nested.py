@@ -1,7 +1,5 @@
 """Verify saved nested cross-validation runs and their summaries."""
 
-import hashlib
-import json
 import math
 from pathlib import Path
 
@@ -10,45 +8,36 @@ import torch
 from spectrome.filters import build_filters
 
 from ..data.data import prepare_spectral_subject
-from ..paths import resolve_cache_path
-from ..data.helpers import validate_training_cache
-from ..spectra import SCORING_ID, evaluate_filter
-from ..training.records import load_checkpoint
-from .loading import artifact_path
+from ..spectra import SCORING_ID, dense_mlp_filters, evaluate_filter
+from ..training.records import RUN_FORMAT, read_run_cache
+from .loading import load_run_config, load_run_weights, load_saved_object, verify_dense, verify_values
 from ..training.splits import inner_split_seed, make_inner_splits, make_outer_splits
 
 
 @torch.no_grad()
 def load_nested_run(run_dir, config=None, *, require_complete=False):
-    """Verify protocol, files, checkpoints, predictions, and reported metrics.
+    """Verify protocol, files, weights, predictions, and reported metrics.
 
     Queue completion and analysis use this same read-only gate. Analysis may
     run while config status is ``analyzing``; results must already be complete.
     """
     run_dir = Path(run_dir).resolve()
     if config is None:
-        config = json.loads((run_dir / "config.json").read_text())
+        config = load_run_config(run_dir)
     if (config.get("evaluation") != "nested_cross_validation"
-            or config.get("format_version") != 1):
+            or config.get("format_version") != RUN_FORMAT):
         raise ValueError("Unsupported nested run configuration")
     allowed_statuses = {"complete"} if require_complete else {"analyzing", "complete"}
     if config.get("status") not in allowed_statuses:
         raise ValueError("Nested run configuration is not complete or ready for analysis")
-    cache_path = resolve_cache_path(run_dir, config["cache_path"])
-    if not cache_path.is_file():
-        raise ValueError(f"Missing nested run cache: {config['cache_path']}")
-    results_path = artifact_path(run_dir, config.get("results_path", "nested_results.json"))
-    if hashlib.sha256(cache_path.read_bytes()).hexdigest() != config.get("cache_sha256"):
-        raise ValueError("Nested run cache hash differs from config.json")
-    cache = load_checkpoint(cache_path)
-    validate_training_cache(cache)
-    results = json.loads(results_path.read_text())
+    cache = read_run_cache(config)
+    results = load_saved_object(run_dir / "results.pt")
     if results.get("status") != "complete":
         raise ValueError("Nested results are not complete")
     validate_nested_results(results)
     validate_nested_protocol(results, config["protocol"])
     if (results.get("cache_sha256") != config.get("cache_sha256")
-            or results.get("source_sha256") != config.get("source_sha256")
+            or results.get("source_sha256") != config.get("original", config).get("source_sha256")
             or results.get("preprocessing_id") != cache.get("preprocessing_id")
             or results.get("forward_sha256") != cache.get("forward_sha256")
             or config.get("forward_sha256") != cache.get("forward_sha256")
@@ -62,45 +51,26 @@ def load_nested_run(run_dir, config=None, *, require_complete=False):
         for subject in cache["subjects"]
     }
     verified_rows = []
+    weights = load_run_weights(run_dir, config, [outer["outer_fold"] for outer in results["outer_folds"]])
     for outer in results["outer_folds"]:
-        checkpoint = load_checkpoint(artifact_path(run_dir, outer["checkpoint_path"]))
-        predictions = load_checkpoint(artifact_path(run_dir, outer["prediction_path"]))
-        expected_checkpoint = {
-            "format_version": 1,
-            "evaluation": "nested_cross_validation",
-            "outer_fold": outer["outer_fold"],
-            "selected_candidate_id": outer["selected_candidate_id"],
-            "model_config": outer["outer_refit"]["model_config"],
-            "training_config": outer["outer_refit"]["training_config"],
-            "training_subject_ids": outer["training_subject_ids"],
-            "test_subject_ids": outer["test_subject_ids"],
-            "inner_splits": outer["inner_splits"],
-            "cache_sha256": results["cache_sha256"],
-            "forward_sha256": results["forward_sha256"],
-            "source_sha256": results["source_sha256"],
-        }
-        if any(checkpoint.get(key) != value for key, value in expected_checkpoint.items()):
-            raise ValueError("Nested checkpoint settings or provenance differ from the selected refit")
-        if (predictions.get("outer_fold") != outer["outer_fold"]
-                or predictions.get("selected_candidate_id") != outer["selected_candidate_id"]
-                or set(predictions.get("subject_predictions", {})) != set(outer["test_subject_ids"])):
-            raise ValueError("Saved outer predictions do not match the test fold")
-        model = build_filters(checkpoint["model_config"], cache["omega"])
-        model.load_checkpoint_state_dict(checkpoint["state_dict"])
-        replayed = evaluate_filter(
-            model, [prepared[value] for value in outer["test_subject_ids"]], cache["omega"]
-        )
-        replay_by_id = {row["subject_id"]: row for row in replayed}
+        record = weights[outer["outer_fold"]]
+        model_config = outer["outer_refit"]["model_config"]
+        if (record["model_config"] != model_config
+                or record["training_subject_ids"] != outer["training_subject_ids"]
+                or record["test_subject_ids"] != outer["test_subject_ids"]
+                or set(outer["subject_predictions"]) != set(outer["test_subject_ids"])):
+            raise ValueError("Nested weights or predictions do not match the selected refit")
+        model = build_filters(model_config, cache["omega"])
+        model.load_state_dict(record["state_dict"])
+        test_subjects = [prepared[value] for value in outer["test_subject_ids"]]
+        replay_by_id = {row["subject_id"]: row for row in evaluate_filter(model, test_subjects, cache["omega"])}
+        verify_dense(outer.get("dense_filter"), dense_mlp_filters(model, model_config, test_subjects))
         for row in outer["outer_subject_records"]:
             subject_id = row["subject_id"]
             replay = replay_by_id[subject_id]
-            saved = predictions["subject_predictions"][subject_id]
-            for name in ("learned_prediction", "analytical_prediction", "Fe_graph"):
-                expected = replay[name]
-                actual = saved.get(name)
-                if (not torch.is_tensor(actual) or actual.shape != expected.shape
-                        or not torch.allclose(actual, expected, atol=1e-12, rtol=1e-12)):
-                    raise ValueError(f"{subject_id}: checkpoint replay differs for {name}")
+            saved = outer["subject_predictions"][subject_id]
+            for name in ("learned_prediction", "analytical_prediction", "Fe_graph", "Fe_local"):
+                verify_values(saved[name], replay[name], f"{subject_id} {name}")
             scores = {
                 "analytical_r": replay["analytical_correlation"],
                 "learned_r": replay["learned_correlation"],
@@ -110,7 +80,7 @@ def load_nested_run(run_dir, config=None, *, require_complete=False):
                    for key, value in scores.items()):
                 raise ValueError(f"{subject_id}: recomputed nested scores differ from saved results")
             verified_rows.append({
-                **row, **scores,
+                **row,
                 "n_regions": int(prepared[subject_id]["empirical_meg"].shape[0]),
             })
 
@@ -119,7 +89,7 @@ def load_nested_run(run_dir, config=None, *, require_complete=False):
     )
     validate_outer_summary(results["outer_summary"], summary)
     # Use the validated stored scores for exact statistical reconstruction;
-    # checkpoint replay can introduce harmless floating-point rounding.
+    # fitted-weight replay can introduce harmless floating-point rounding.
     saved_rows = [row for outer in results["outer_folds"] for row in outer["outer_subject_records"]]
     from .statistics import paired_fisher_z_test
 
@@ -168,7 +138,7 @@ def validate_nested_protocol(results, requested):
 
 def validate_nested_results(results):
     """Validate complete memberships, selection, refit settings, and metrics."""
-    if results.get("format_version") != 1 or results.get("evaluation") != "nested_cross_validation":
+    if results.get("format_version") != RUN_FORMAT or results.get("evaluation") != "nested_cross_validation":
         raise ValueError("Unsupported nested-result format")
     subject_ids = results.get("subject_ids")
     if not isinstance(subject_ids, list) or len(subject_ids) < 3:
@@ -264,12 +234,6 @@ def validate_nested_results(results):
             raise ValueError("Selected candidate must be in the declared candidate list")
         if outer["selected_candidate_id"] != expected_selected:
             raise ValueError("Selected candidate does not follow the declared metric and tie rule")
-        checkpoint_path = Path(outer.get("checkpoint_path", ""))
-        prediction_path = Path(outer.get("prediction_path", ""))
-        if (not checkpoint_path.parts or not prediction_path.parts
-                or checkpoint_path.is_absolute() or prediction_path.is_absolute()
-                or ".." in checkpoint_path.parts or ".." in prediction_path.parts):
-            raise ValueError("Nested artifact paths must be relative and remain inside the run folder")
         refit = outer.get("outer_refit", {})
         selected = candidates_by_id[outer["selected_candidate_id"]]
         expected_training = {**selected["training_config"], "seed": protocol["training_seed"]}
@@ -295,8 +259,7 @@ def validate_nested_results(results):
                     or not -1 <= values[0] <= 1 or not -1 <= values[1] <= 1
                     or not math.isclose(values[2], values[1] - values[0], abs_tol=1e-15, rel_tol=1e-15)
                     or row.get("outer_fold") != fold_number
-                    or row.get("selected_candidate_id") != outer["selected_candidate_id"]
-                    or row.get("prediction_path") != prediction_path.as_posix()):
+                    or row.get("selected_candidate_id") != outer["selected_candidate_id"]):
                 raise ValueError("Outer subject score or artifact reference is inconsistent")
         prediction_seen.extend(prediction_ids)
 

@@ -1,33 +1,38 @@
-"""Real-record tests for export accuracy and the self-contained run workflow."""
+"""Canonical run storage, exports, and replay on bounded test fixtures."""
 
 import csv
 import json
-from pathlib import Path
 
 import numpy as np
 import pytest
 
 torch = pytest.importorskip("torch")
 
-from spectrome.tests.test_cohort_training import records, small_cache  # noqa: F401 (fixtures)
-from spectrome.learning.training import run as run_module
-from spectrome.learning.training import records as run_records
-from spectrome.learning.training import loocv as cross_validation
 from spectrome.learning.analysis import analyze_run, export_results, plot_results
+from spectrome.learning.run import run_experiment
 from spectrome.learning.training.loocv import run_loocv
-from spectrome.learning.training.run import run_experiment
+from spectrome.learning.training.records import file_sha256
+from spectrome.tests.test_cohort_training import fit_settings, records, small_cache  # noqa: F401
 
 
 @pytest.fixture
 def saved_result(small_cache, tmp_path):
-    result = run_loocv(small_cache, tmp_path / "results.pt", hidden_sizes=(4,),
-                          omega_scale=100, epochs=2, learning_rate=1e-3, seed=7,
-                          checkpoint_dir=tmp_path / "checkpoints")
-    return result
+    return run_loocv(small_cache, tmp_path, **fit_settings())
+
+
+@pytest.fixture
+def run_entry(small_cache, tmp_path):
+    source = tmp_path / "cohort.pt"
+    torch.save(small_cache, source)
+    return {
+        **fit_settings(), "id": "test/verification", "completed": False,
+        "evaluation": "leave_one_subject_out",
+        "cache_path": str(source), "cache_sha256": file_sha256(source),
+    }
 
 
 def _rows(path):
-    with Path(path).open(newline="") as stream:
+    with path.open(newline="") as stream:
         return list(csv.DictReader(stream))
 
 
@@ -39,19 +44,18 @@ def test_csv_metrics_match_saved_held_out_results(small_cache, saved_result, tmp
     filters = _rows(tables["filter_values"])
     assert len(subjects) == 3 and len(regions) == 3 * 68
     assert len(history) == 3 * 2 and len(filters) == 3 * 5
+    assert len(_rows(tables["dense_filter_values"])) == 3 * 431
     for row, fold in zip(subjects, saved_result["folds"]):
         assert row["subject_id"] == fold["held_out_subject_id"]
-        assert float(row["learned_training_correlation"]) == pytest.approx(fold["learned_training_correlation"])
-        assert float(row["analytical_training_correlation"]) == pytest.approx(fold["analytical_training_correlation"])
-        assert float(row["learned_correlation"]) == pytest.approx(fold["learned_correlation"])
-        assert float(row["analytical_correlation"]) == pytest.approx(fold["analytical_correlation"])
+        for key in ("learned_training_correlation", "analytical_training_correlation",
+                    "learned_correlation", "analytical_correlation"):
+            assert float(row[key]) == pytest.approx(fold[key])
         regional = [float(r["learned_correlation"]) for r in regions if r["subject_id"] == row["subject_id"]]
         assert np.mean(regional) == pytest.approx(float(row["learned_correlation"]))
     value = saved_result["folds"][0]["Fe_graph"][0]
     assert float(filters[0]["learned_real"]) == pytest.approx(value.real.item())
     assert float(filters[0]["learned_imaginary"]) == pytest.approx(value.imag.item())
     assert float(filters[0]["learned_magnitude"]) == pytest.approx(value.abs().item())
-    assert Path(saved_result["folds"][0]["checkpoint_path"]).parent == Path("checkpoints")
 
 
 def test_analysis_rejects_wrong_cache_and_duplicate_folds(small_cache, saved_result, tmp_path):
@@ -69,74 +73,63 @@ def test_analysis_rejects_wrong_cache_and_duplicate_folds(small_cache, saved_res
 
 def test_figures_cover_all_subjects_and_close_handles(small_cache, saved_result, tmp_path):
     import matplotlib.pyplot as plt
-    paths = plot_results(saved_result, small_cache, tmp_path / "figures")
+    paths = plot_results(saved_result, small_cache, tmp_path / "figures", per_subject=True)
     assert len(paths) == 4 + 2 * 3
     assert all(path.suffix == ".png" for path in paths)
-    assert not list((tmp_path / "figures").rglob("*.pdf"))
     assert len(list((tmp_path / "figures/subjects").glob("*/spectra.png"))) == 3
     assert len(list((tmp_path / "figures/subjects").glob("*/filter.png"))) == 3
     assert all(path.is_file() and path.stat().st_size > 100 for path in paths)
     assert not plt.get_fignums()
 
 
-def test_run_folder_owns_cache_and_rejects_overwrite(small_cache, monkeypatch, tmp_path):
-    def prepare(*args, **kwargs):
-        path = Path(args[2])
-        path.parent.mkdir(parents=True)
-        torch.save(small_cache, path)
-        return small_cache
-
-    monkeypatch.setattr(run_records, "generate_training_data", prepare)
-    directory = run_experiment(tmp_path / "verification", epochs=2, hidden_sizes=(4,),
-                               omega_scale=100)
+def test_run_references_cache_and_verifies_artifacts(run_entry, tmp_path):
+    directory = run_experiment(tmp_path / "verification", run_entry)
     config = json.loads((directory / "config.json").read_text())
     assert config["status"] == "complete" and config["n_subjects"] == 3
-    assert "run_kind" not in config
-    assert (directory / config["cache_path"]).is_file()
-    assert config["training_config"]["epochs"] == 2 and config["training_config"]["seed"] == 7
-    assert len(list((directory / "checkpoints").glob("*.pt"))) == 3
+    assert config["cache_path"] == run_entry["cache_path"]
+    assert {p.name for p in directory.glob("*.pt")} == {"results.pt", "weights.pt"}
     assert len(_rows(directory / "tables/subject_scores.csv")) == 3
-    assert "fold=3/3 epoch=2" in (directory / "training.log").read_text()
+    assert "fold=3/3" in (directory / "training.log").read_text()
     with pytest.raises(FileExistsError):
-        run_experiment(directory)
-    # Figures/tables can be regenerated without calling run_loocv.
-    def no_training(*args, **kwargs):
-        raise AssertionError("Analysis must not retrain")
-    monkeypatch.setattr(cross_validation, "run_loocv", no_training)
+        run_experiment(directory, run_entry)
     regenerated = analyze_run(directory)
-    assert len(regenerated["tables"]) == 4
-    assert len(regenerated["figures"]) == 10
-    assert ".pdf" not in regenerated["summary"].read_text()
+    assert len(regenerated["tables"]) == 5
+    assert len(regenerated["figures"]) == 4
     assert "Subjects improved" in regenerated["summary"].read_text()
-    with (directory / config["cache_path"]).open("ab") as stream:
+    with open(config["cache_path"], "ab") as stream:
         stream.write(b"changed")
-    with pytest.raises(ValueError, match="hash"):
+    with pytest.raises(ValueError, match="cache hash"):
         analyze_run(directory)
 
 
-def test_failed_run_retains_error_and_log(tmp_path):
+def test_failed_run_retains_error_and_log(run_entry, tmp_path):
     directory = tmp_path / "failed"
     with pytest.raises(FileNotFoundError):
-        run_experiment(directory, data_dir=tmp_path / "missing_data")
+        run_experiment(directory, {**run_entry, "cache_path": str(tmp_path / "missing.pt")})
     config = json.loads((directory / "config.json").read_text())
     assert config["status"] == "failed"
     assert "FileNotFoundError" in config["error"]
     assert "Traceback" in (directory / "training.log").read_text()
 
 
-def test_shared_cache_is_referenced_not_copied_and_stale_source_rejected(small_cache, tmp_path, monkeypatch):
-    source = tmp_path / "source.pt"
-    torch.save(small_cache, source)
-    monkeypatch.setattr(run_records, "generate_training_data", lambda *a, **k: pytest.fail("cache was rebuilt"))
-    monkeypatch.setattr(run_module, "analyze_run", lambda *a, **k: None)
-    directory = run_experiment(tmp_path / "reused", cache_source=source,
-                               epochs=1, hidden_sizes=(4,), omega_scale=100,
-                               activation="sigmoid")
-    config = json.loads((directory / "config.json").read_text())
-    assert config["cache_path"] == str(source) and not (directory / "cache").exists()
-    assert config["model_config"]["activation"] == "sigmoid"
-    with pytest.raises(ValueError, match="cannot be combined"):
-        run_experiment(tmp_path / "conflict", cache_source=source, data_dir=tmp_path)
-    torch.save({**small_cache, "forward_sha256": "stale"}, source)
-    with pytest.raises(ValueError, match="Forward source changed"):
-        run_experiment(tmp_path / "stale", cache_source=source)
+def test_nested_writer_saves_selected_models_and_replay(run_entry, tmp_path):
+    candidate = {
+        "candidate_id": "test/verification", "model_config": run_entry["model_config"],
+        "training_config": {"epochs": 1, "learning_rate": 0.001},
+    }
+    directory = run_experiment(tmp_path / "nested", {
+        **{key: run_entry[key] for key in ("cache_path", "cache_sha256", "completed")},
+        "id": "test/nested", "evaluation": "nested_cross_validation",
+        "protocol": {
+            "outer_strategy": "leave_one_subject_out", "inner_folds": 2,
+            "split_seed": 1701, "training_seed": 7, "candidates": [candidate],
+            "declared_comparisons": ["selected_mlp_vs_analytical"],
+        },
+    })
+    results = torch.load(directory / "results.pt", weights_only=True)
+    assert results["status"] == "complete"
+    assert len(results["outer_folds"]) == 3
+    assert len(_rows(directory / "tables/inner_subject_scores.csv")) == 6
+    assert len(_rows(directory / "tables/inner_training_history.csv")) == 6
+    assert len(_rows(directory / "tables/training_history.csv")) == 3
+    assert set(torch.load(directory / "weights.pt", weights_only=True)["folds"]) == {1, 2, 3}

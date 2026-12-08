@@ -1,4 +1,4 @@
-"""Run folders, config.json records, logs, checkpoints and JSON files."""
+"""Run folders, config.json records, logs, fitted weights and JSON files."""
 
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from datetime import datetime, timezone
@@ -9,88 +9,66 @@ from pathlib import Path
 import subprocess
 import sys
 import time
-from zoneinfo import ZoneInfo
 
 import torch
 
-from spectrome.filters import normalize_config
 
-from ..paths import REPO, RESULTS, repo_relative, resolve_cache_path
+from ..paths import REPO, repo_path
 from ..spectra import SCORING_ID
-from ..data.data import generate_training_data
 from ..data.helpers import validate_training_cache
 
 
-RUN_CACHE = "cache/cohort.pt"  # run-relative path when a run prepares its own cache
+RUN_FORMAT = 2
+WEIGHTS_FORMAT = 1
 
 
-def model_family(parameters, protocol=None):
-    """Results folder family for a run: ``mlp``, ``gamma``, ``per_bin``, or ``<type>/local``."""
-    if protocol is not None or "filters" not in parameters:
-        return "mlp"
-    targets = normalize_config({"filters": parameters["filters"]})
-    if targets["graph"]["type"] != "analytical":
-        return targets["graph"]["type"]
-    return f"{targets['local']['type']}/local"
-
-
-def initialize_run(run_dir, parameters, protocol, cache_source):
-    """Create a unique run directory and its initial settings record.
-
-    Without ``run_dir`` the run goes to ``results/<family>/<timestamped name>``.
-    """
-    repo = REPO
-    if run_dir is None:
-        timestamp = datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d_%H%M%S_%f")
-        name = (f"nested_cv_{timestamp}" if protocol is not None
-                else f"loocv_{timestamp}_seed{parameters['seed']}")
-        run_dir = RESULTS / model_family(parameters, protocol) / name
-    run_dir = Path(run_dir).resolve()
+def initialize_run(run_dir, entry):
+    """Create a fresh directory and record its declared settings."""
+    config = {
+        "format_version": RUN_FORMAT,
+        "created_at_utc": datetime.now(timezone.utc).isoformat(),
+        "status": "preparing",
+        "results_path": "results.pt",
+        "weights_path": "weights.pt",
+        "source_sha256": source_hashes(REPO),
+        **{key: value for key, value in entry.items() if key != "completed"},
+        **runtime_metadata(REPO),
+    }
+    if "training_config" in config:
+        config["training_config"] = {**config["training_config"], "optimizer": "Adam",
+                                     "device": "cpu", "dtype": "float64"}
+        config["scoring_id"] = SCORING_ID
+        config["selection_rule"] = "final epoch of fixed budget; no held-out selection"
     run_dir.mkdir(parents=True, exist_ok=False)
-    if protocol is None:
-        config = create_run_record(repo, **parameters)
-    else:
-        config = {
-            "created_at_utc": datetime.now(timezone.utc).isoformat(),
-            "status": "preparing", "evaluation": "nested_cross_validation",
-            "format_version": 1, "protocol": protocol,
-            "cache_path": repo_relative(cache_source),
-            "results_path": "nested_results.json", "source_sha256": source_hashes(repo),
-        }
-        config.update(runtime_metadata(repo))
     save_run_record(run_dir, config)
-    return run_dir, config
+    return config
 
 
-def prepare_run_cache(run_dir, config, preparation, cache_source):
-    """Prepare a run cache or reference a shared one, then record provenance and status.
+def file_sha256(path):
+    with Path(path).open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
-    A shared ``cache_source`` is not copied: ``cache_path`` records where it is
-    (repository-relative when inside the repository) and ``cache_sha256`` pins it.
-    """
+
+def read_run_cache(config):
+    """Load the explicit cache only after verifying its file identity."""
+    data = repo_path(config["cache_path"]).read_bytes()
+    if hashlib.sha256(data).hexdigest() != config["cache_sha256"]:
+        raise ValueError("Run cache hash differs from the declared hash")
+    cache = torch.load(io.BytesIO(data), map_location="cpu", weights_only=True)
+    validate_training_cache(cache)
+    return cache
+
+
+def prepare_run_cache(run_dir, config):
     started = time.perf_counter()
-    if cache_source is None:
-        config["cache_path"] = RUN_CACHE
-        cache_path = Path(run_dir) / RUN_CACHE
-        cache = generate_training_data(
-            preparation["subjects"], preparation["frequencies_hz"], cache_path,
-            data_dir=preparation["data_dir"], preprocessing_id=preparation["preprocessing_id"],
-        )
-        cache_bytes = cache_path.read_bytes()
-    else:
-        config["cache_path"] = repo_relative(cache_source)
-        cache_bytes = resolve_cache_path(run_dir, config["cache_path"]).read_bytes()
-        cache = torch.load(io.BytesIO(cache_bytes), map_location="cpu", weights_only=True)
-        validate_training_cache(cache)
-    nested = config.get("evaluation") == "nested_cross_validation"
+    cache = read_run_cache(config)
     config.update({
-        "cache_sha256": hashlib.sha256(cache_bytes).hexdigest(),
         "forward_sha256": cache["forward_sha256"],
         "subject_ids": [subject["subject_id"] for subject in cache["subjects"]],
         "n_subjects": len(cache["subjects"]),
         "frequencies_hz": cache["frequencies_hz"].tolist(),
         "preprocessing_id": cache["preprocessing_id"],
-        "status": "running" if nested else "training",
+        "status": "running",
         "preparation_seconds": time.perf_counter() - started,
     })
     save_run_record(run_dir, config)
@@ -131,41 +109,11 @@ def source_hashes(repo):
     }
 
 
-def create_run_record(repo, *, hidden_sizes=None, omega_scale=None,
-                      activation=None, epochs, learning_rate, seed,
-                      tau_e_conditioned=False, filters=None):
-    """Capture settings and provenance for a new fixed-configuration LOOCV run.
-
-    Give ``filters`` (the ``filters`` config) or the flat MLP settings.
-    """
-    repo = Path(repo).resolve()
-    model_config = ({"filters": filters} if filters is not None else
-                    {"hidden_sizes": list(hidden_sizes), "omega_scale": float(omega_scale),
-                     "activation": activation, "tau_e_conditioned": tau_e_conditioned})
-    record = {
-        "created_at_utc": datetime.now(timezone.utc).isoformat(),
-        "status": "preparing",
-        "evaluation": "leave_one_subject_out",
-        "cache_path": RUN_CACHE,
-        "results_path": "results.pt",
-        "checkpoint_dir": "checkpoints",
-        "model_config": model_config,
-        "training_config": {"epochs": epochs, "learning_rate": learning_rate,
-                            "seed": seed, "optimizer": "Adam",
-                            "device": "cpu", "dtype": "float64"},
-        "selection_rule": "final epoch of fixed budget; no held-out selection",
-        "scoring_id": SCORING_ID,
-        "source_sha256": source_hashes(repo),
-        "plot_region_policy": "First, middle and last observed rows for every held-out subject",
-    }
-    record.update(runtime_metadata(repo))
-    return record
-
-
 def record_training_complete(run_dir, config, started):
     """Record fit duration and advance to analysis."""
     key = "evaluation_seconds" if config["evaluation"] == "nested_cross_validation" else "training_seconds"
-    config.update({"status": "analyzing", key: time.perf_counter() - started})
+    config.update({"status": "analyzing", key: time.perf_counter() - started,
+                   "weights_sha256": file_sha256(run_dir / "weights.pt")})
     save_run_record(run_dir, config)
 
 
@@ -215,36 +163,21 @@ class Tee:
         self.log.flush()
 
 
-def save_checkpoint(path, payload):
-    """Save a checkpoint payload; callers supply detached CPU tensors."""
+def save_torch_atomic(path, payload):
+    """Publish a complete Torch artifact in one rename."""
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(payload, path)
-    return path
+    temporary = path.with_name(path.name + ".tmp")
+    torch.save(payload, temporary)
+    temporary.replace(path)
 
 
-def save_fold_checkpoint(path, metadata, fold, state_dict):
-    """Save one fold's settings, predictions, and fitted weights."""
-    return save_checkpoint(path, {
-        **metadata,
-        **fold,
-        "state_dict": {
-            name: value.detach().cpu().clone() for name, value in state_dict.items()
-        },
-    })
+def weights_record(evaluation, cache_sha256):
+    return {"format_version": WEIGHTS_FORMAT, "evaluation": evaluation,
+            "cache_sha256": cache_sha256, "folds": {}}
 
 
-def load_checkpoint(path):
-    """Load a CPU checkpoint without allowing arbitrary pickle globals."""
-    return torch.load(path, map_location="cpu", weights_only=True)
-
-
-def load_fold_checkpoint(results_path, fold):
-    """Load a checkpoint using its saved absolute or run-relative path."""
-    path = Path(fold["checkpoint_path"])
-    if not path.is_absolute():
-        path = Path(results_path).resolve().parent / path
-    return load_checkpoint(path)
+def fitted_state(model):
+    return {name: value.detach().cpu().clone() for name, value in model.state_dict().items()}
 
 
 def save_run_record(run_dir, record):

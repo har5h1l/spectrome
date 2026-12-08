@@ -5,8 +5,8 @@ import math
 from pathlib import Path
 
 from ..data.data import prepare_spectral_subject
-from ..spectra import SCORING_ID, evaluate_filter
-from .records import save_checkpoint, save_json_atomic
+from ..spectra import SCORING_ID, dense_mlp_filters, evaluate_filter
+from .records import RUN_FORMAT, fitted_state, save_torch_atomic, weights_record
 from .settings import validate_candidate_scores
 from .splits import inner_split_seed, prepare_nested_evaluation
 from .training import train_filter
@@ -50,8 +50,8 @@ def nested_cross_validate(cache, output_dir, protocol, *, source_sha256,
         cache, protocol, outer_splits, candidates, execution_order,
         source_sha256=source_sha256, cache_sha256=cache_sha256,
     )
-    result_path = output_dir / "nested_results.json"
-    save_json_atomic(result_path, result)
+    result_path = output_dir / "results.pt"
+    weights = weights_record(result["evaluation"], cache_sha256)
     candidates_by_id = {candidate["candidate_id"]: candidate for candidate in candidates}
 
     try:
@@ -62,6 +62,7 @@ def nested_cross_validate(cache, output_dir, protocol, *, source_sha256,
             inner_splits = inner_splits_by_outer[outer_fold]
             # 2. Compare configurations using only inner training/validation subjects.
             scores_by_candidate = {candidate_id: {} for candidate_id in candidates_by_id}
+            inner_training_history = []
             for candidate_id in execution_order:
                 candidate = candidates_by_id[candidate_id]
                 model_config = candidate["model_config"]
@@ -73,11 +74,15 @@ def nested_cross_validate(cache, output_dir, protocol, *, source_sha256,
                     progress = nested_fit_progress(
                         outer_fold, len(outer_splits), candidate, inner_split, len(inner_splits),
                     )
-                    model, _history = train_filter(
+                    model, history = train_filter(
                         [subjects_by_id[value] for value in inner_split["training_subject_ids"]],
                         cache["omega"], model_config, train_config,
                         on_epoch=progress,
                     )
+                    inner_training_history.append({
+                        "candidate_id": candidate_id, "inner_fold": inner_split["inner_fold"],
+                        "history": history,
+                    })
                     validation_results = evaluate_filter(
                         model,
                         [subjects_by_id[value] for value in inner_split["validation_subject_ids"]],
@@ -107,13 +112,23 @@ def nested_cross_validate(cache, output_dir, protocol, *, source_sha256,
             )
 
             # 6. Save the fitted weights, predictions, and selection evidence.
-            outer_record = save_nested_fold(
-                output_dir, result, outer_split, inner_splits, selected_candidate,
-                scores_by_candidate, candidate_means, outer_model,
-                outer_history, outer_evaluation,
+            outer_record = nested_fold_record(
+                result, outer_split, inner_splits, selected_candidate,
+                scores_by_candidate, candidate_means, outer_history, outer_evaluation,
             )
+            outer_record["inner_training_history"] = inner_training_history
+            outer_record["dense_filter"] = dense_mlp_filters(
+                outer_model, selected_candidate["model_config"],
+                [subjects_by_id[value] for value in test_ids],
+            )
+            weights["folds"][outer_fold] = {
+                "model_config": selected_candidate["model_config"],
+                "training_subject_ids": train_ids, "test_subject_ids": test_ids,
+                "state_dict": fitted_state(outer_model),
+            }
+            save_torch_atomic(output_dir / "weights.pt", weights)
             result["outer_folds"].append(outer_record)
-            save_json_atomic(result_path, result)
+            print(f"Finished outer={outer_fold}/{len(outer_splits)}", flush=True)
 
         # Summarize only the outer held-out predictions for final reporting.
         complete_nested_result(result, result_path)
@@ -121,7 +136,7 @@ def nested_cross_validate(cache, output_dir, protocol, *, source_sha256,
     except Exception as error:
         result["status"] = "failed"
         result["failure"] = f"{type(error).__name__}: {error}"
-        save_json_atomic(result_path, result)
+        save_torch_atomic(result_path, result)
         raise
 
 
@@ -137,10 +152,10 @@ def nested_fit_progress(outer_fold, outer_count, candidate, inner_split=None, in
         label = (f"outer={outer_fold}/{outer_count} candidate={candidate_id} "
                  f"inner={inner_split['inner_fold']}/{inner_count}")
     print(f"Starting {label}", flush=True)
-    return report_nested_epoch(label, candidate["training_config"]["epochs"])
+    return report_epoch_progress(label, candidate["training_config"]["epochs"])
 
 
-def report_nested_epoch(label, epochs):
+def report_epoch_progress(label, epochs):
     """Return a bounded progress callback for one nested fit."""
     def report(entry):
         epoch = entry["epoch"]
@@ -176,7 +191,7 @@ def create_nested_result(cache, protocol, splits, candidates, execution_order, *
         "declared_comparisons": list(declared_comparisons),
     }
     return {
-        "format_version": 1,
+        "format_version": RUN_FORMAT,
         "evaluation": "nested_cross_validation",
         "status": "running",
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -200,47 +215,14 @@ def create_nested_result(cache, protocol, splits, candidates, execution_order, *
     }
 
 
-def save_nested_fold(output_dir, result, outer, inner_splits, selected,
-                     candidate_scores, candidate_means, model, history, evaluation):
-    """Save weights and predictions, then return one outer-fold record."""
+def nested_fold_record(result, outer, inner_splits, selected, candidate_scores,
+                       candidate_means, history, evaluation):
+    """Record the selected refit, test predictions and inner scores."""
     outer_fold = outer["outer_fold"]
     train_ids = outer["training_subject_ids"]
     test_ids = outer["test_subject_ids"]
     selected_id = selected["candidate_id"]
     selected_train_config = {**selected["training_config"], "seed": result["protocol"]["training_seed"]}
-    checkpoint_path = Path("checkpoints") / f"outer-fold-{outer_fold:03d}.pt"
-    checkpoint = {
-        "format_version": 1,
-        "evaluation": "nested_cross_validation",
-        "outer_fold": outer_fold,
-        "model_config": selected["model_config"],
-        "training_config": selected_train_config,
-        "selected_candidate_id": selected_id,
-        "training_subject_ids": train_ids,
-        "test_subject_ids": test_ids,
-        "inner_splits": inner_splits,
-        "cache_sha256": result["cache_sha256"],
-        "forward_sha256": result["forward_sha256"],
-        "source_sha256": result["source_sha256"],
-        "state_dict": {
-            name: value.detach().cpu().clone()
-            for name, value in model.checkpoint_state_dict().items()
-        },
-    }
-    save_checkpoint(output_dir / checkpoint_path, checkpoint)
-    prediction_path = Path("predictions") / f"outer-fold-{outer_fold:03d}.pt"
-    save_checkpoint(output_dir / prediction_path, {
-        "outer_fold": outer_fold,
-        "selected_candidate_id": selected_id,
-        "subject_predictions": {
-            row["subject_id"]: {
-                key: row[key] for key in (
-                    "analytical_prediction", "learned_prediction", "Fe_graph"
-                )
-            }
-            for row in evaluation
-        },
-    })
     outer_records = [{
         "outer_fold": outer_fold,
         "subject_id": row["subject_id"],
@@ -248,7 +230,6 @@ def save_nested_fold(output_dir, result, outer, inner_splits, selected,
         "analytical_r": row["analytical_correlation"],
         "learned_r": row["learned_correlation"],
         "raw_r_difference": row["correlation_difference"],
-        "prediction_path": prediction_path.as_posix(),
     } for row in evaluation]
     candidate_records = {}
     for candidate in result["candidates"]:
@@ -272,9 +253,12 @@ def save_nested_fold(output_dir, result, outer, inner_splits, selected,
             "trained_epochs": selected_train_config["epochs"],
             "training_history": history,
         },
-        "checkpoint_path": checkpoint_path.as_posix(),
-        "prediction_path": prediction_path.as_posix(),
         "outer_subject_records": outer_records,
+        "subject_predictions": {
+            row["subject_id"]: {key: row[key] for key in (
+                "analytical_prediction", "learned_prediction", "Fe_graph", "Fe_local"
+            )} for row in evaluation
+        },
     }
     return outer_record
 
@@ -309,4 +293,4 @@ def complete_nested_result(result, result_path):
     result["status"] = "complete"
     result["completed_at_utc"] = datetime.now(timezone.utc).isoformat()
     validate_nested_results(result)
-    save_json_atomic(result_path, result)
+    save_torch_atomic(result_path, result)
