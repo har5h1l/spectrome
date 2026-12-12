@@ -97,7 +97,6 @@ def test_joint_and_graph_pe_catalog_order_and_budget():
         "small_K8", "small_K4", "medium_K8", "medium_K4", "large_K8", "large_K4",
     ]
     for entry in joint + graph:
-        assert not entry["completed"]
         assert entry["training_config"] == {"epochs": 5000, "learning_rate": 0.0003, "seed": 7}
         filters = entry["model_config"]["filters"]
         harmonics = filters["graph"]["harmonics"]

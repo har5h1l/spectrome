@@ -36,6 +36,12 @@ they were generated.
 | [`analytical_baselines/per_bin/lr1e-2`](analytical_baselines/per_bin/lr1e-2/summary.md) | Per-bin |  | 5000 | 0.01 | 0.865318 | +0.012924 | 32/36 |
 | [`analytical_baselines/per_bin/lr1e-3`](analytical_baselines/per_bin/lr1e-3/summary.md) | Per-bin |  | 5000 | 0.001 | 0.862250 | +0.009856 | 31/36 |
 | [`graph_mlp/nested_cv`](graph_mlp/nested_cv/summary.md) | MLP (selected) |  |  |  | 0.862390 | +0.009996 |  |
+| [`graph_mlp/positional_encoding/large_K4`](graph_mlp/positional_encoding/large_K4/summary.md) | MLP | [128, 128, 128, 128, 128] | 5000 | 0.0003 | 0.863047 | +0.010654 | 32/36 |
+| [`graph_mlp/positional_encoding/large_K8`](graph_mlp/positional_encoding/large_K8/summary.md) | MLP | [128, 128, 128, 128, 128] | 5000 | 0.0003 | 0.860938 | +0.008545 | 31/36 |
+| [`graph_mlp/positional_encoding/medium_K4`](graph_mlp/positional_encoding/medium_K4/summary.md) | MLP | [128, 128, 128] | 5000 | 0.0003 | 0.862894 | +0.010501 | 34/36 |
+| [`graph_mlp/positional_encoding/medium_K8`](graph_mlp/positional_encoding/medium_K8/summary.md) | MLP | [128, 128, 128] | 5000 | 0.0003 | 0.862796 | +0.010403 | 33/36 |
+| [`graph_mlp/positional_encoding/small_K4`](graph_mlp/positional_encoding/small_K4/summary.md) | MLP | [32] | 5000 | 0.0003 | 0.862341 | +0.009947 | 31/36 |
+| [`graph_mlp/positional_encoding/small_K8`](graph_mlp/positional_encoding/small_K8/summary.md) | MLP | [32] | 5000 | 0.0003 | 0.862304 | +0.009910 | 31/36 |
 | [`graph_mlp/sweep/h128x3_tanh_e5000_lr3e-4`](graph_mlp/sweep/h128x3_tanh_e5000_lr3e-4/summary.md) | MLP | [128, 128, 128] | 5000 | 0.0003 | 0.862559 | +0.010165 | 32/36 |
 | [`graph_mlp/sweep/h128x5_tanh_e5000_lr1e-3`](graph_mlp/sweep/h128x5_tanh_e5000_lr1e-3/summary.md) | MLP | [128, 128, 128, 128, 128] | 5000 | 0.001 | 0.860516 | +0.008123 | 27/36 |
 | [`graph_mlp/sweep/h128x5_tanh_e5000_lr3e-4`](graph_mlp/sweep/h128x5_tanh_e5000_lr3e-4/summary.md) | MLP | [128, 128, 128, 128, 128] | 5000 | 0.0003 | 0.862011 | +0.009617 | 31/36 |
@@ -64,4 +70,22 @@ they were generated.
 | [`graph_mlp/tau_e/h32_tanh_e5000_lr3e-4`](graph_mlp/tau_e/h32_tanh_e5000_lr3e-4/summary.md) | MLP | [32] | 5000 | 0.0003 | 0.860710 | +0.008317 | 28/36 |
 | [`graph_mlp/tau_e/h32x2_tanh_e5000_lr3e-4`](graph_mlp/tau_e/h32x2_tanh_e5000_lr3e-4/summary.md) | MLP | [32, 32] | 5000 | 0.0003 | 0.863121 | +0.010728 | 31/36 |
 | [`graph_mlp/tau_e/h64x5_tanh_e5000_lr3e-4`](graph_mlp/tau_e/h64x5_tanh_e5000_lr3e-4/summary.md) | MLP | [64, 64, 64, 64, 64] | 5000 | 0.0003 | 0.867290 | +0.014897 | 34/36 |
+| [`joint_filters/separate_mlps/large_K4`](joint_filters/separate_mlps/large_K4/summary.md) | MLP + MLP local | [128, 128, 128, 128, 128] | 5000 | 0.0003 | 0.845024 | -0.007370 | 21/36 |
+| [`joint_filters/separate_mlps/large_K8`](joint_filters/separate_mlps/large_K8/summary.md) | MLP + MLP local | [128, 128, 128, 128, 128] | 5000 | 0.0003 | 0.852605 | +0.000212 | 23/36 |
+| [`joint_filters/separate_mlps/large_noPE`](joint_filters/separate_mlps/large_noPE/summary.md) | MLP + MLP local | [128, 128, 128, 128, 128] | 5000 | 0.0003 | 0.844232 | -0.008161 | 19/36 |
+| [`joint_filters/separate_mlps/medium_K4`](joint_filters/separate_mlps/medium_K4/summary.md) | MLP + MLP local | [128, 128, 128] | 5000 | 0.0003 | 0.853145 | +0.000751 | 23/36 |
+| [`joint_filters/separate_mlps/medium_K8`](joint_filters/separate_mlps/medium_K8/summary.md) | MLP + MLP local | [128, 128, 128] | 5000 | 0.0003 | 0.848586 | -0.003807 | 19/36 |
+| [`joint_filters/separate_mlps/medium_noPE`](joint_filters/separate_mlps/medium_noPE/summary.md) | MLP + MLP local | [128, 128, 128] | 5000 | 0.0003 | 0.844176 | -0.008217 | 17/36 |
+| [`joint_filters/separate_mlps/small_K4`](joint_filters/separate_mlps/small_K4/summary.md) | MLP + MLP local | [32] | 5000 | 0.0003 | 0.850424 | -0.001970 | 22/36 |
+| [`joint_filters/separate_mlps/small_K8`](joint_filters/separate_mlps/small_K8/summary.md) | MLP + MLP local | [32] | 5000 | 0.0003 | 0.849057 | -0.003336 | 22/36 |
+| [`joint_filters/separate_mlps/small_noPE`](joint_filters/separate_mlps/small_noPE/summary.md) | MLP + MLP local | [32] | 5000 | 0.0003 | 0.840451 | -0.011943 | 14/36 |
+| [`joint_filters/shared_mlp/large_K4`](joint_filters/shared_mlp/large_K4/summary.md) | Shared graph/local MLP | [128, 128, 128, 128, 128] | 5000 | 0.0003 | 0.835983 | -0.016410 | 15/36 |
+| [`joint_filters/shared_mlp/large_K8`](joint_filters/shared_mlp/large_K8/summary.md) | Shared graph/local MLP | [128, 128, 128, 128, 128] | 5000 | 0.0003 | 0.839601 | -0.012792 | 17/36 |
+| [`joint_filters/shared_mlp/large_noPE`](joint_filters/shared_mlp/large_noPE/summary.md) | Shared graph/local MLP | [128, 128, 128, 128, 128] | 5000 | 0.0003 | 0.839138 | -0.013256 | 15/36 |
+| [`joint_filters/shared_mlp/medium_K4`](joint_filters/shared_mlp/medium_K4/summary.md) | Shared graph/local MLP | [128, 128, 128] | 5000 | 0.0003 | 0.835296 | -0.017097 | 13/36 |
+| [`joint_filters/shared_mlp/medium_K8`](joint_filters/shared_mlp/medium_K8/summary.md) | Shared graph/local MLP | [128, 128, 128] | 5000 | 0.0003 | 0.837224 | -0.015169 | 17/36 |
+| [`joint_filters/shared_mlp/medium_noPE`](joint_filters/shared_mlp/medium_noPE/summary.md) | Shared graph/local MLP | [128, 128, 128] | 5000 | 0.0003 | 0.826241 | -0.026153 | 12/36 |
+| [`joint_filters/shared_mlp/small_K4`](joint_filters/shared_mlp/small_K4/summary.md) | Shared graph/local MLP | [32] | 5000 | 0.0003 | 0.834062 | -0.018332 | 14/36 |
+| [`joint_filters/shared_mlp/small_K8`](joint_filters/shared_mlp/small_K8/summary.md) | Shared graph/local MLP | [32] | 5000 | 0.0003 | 0.837839 | -0.014555 | 15/36 |
+| [`joint_filters/shared_mlp/small_noPE`](joint_filters/shared_mlp/small_noPE/summary.md) | Shared graph/local MLP | [32] | 5000 | 0.0003 | 0.818873 | -0.033520 | 7/36 |
 <!-- runs:end -->
