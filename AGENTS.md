@@ -26,8 +26,8 @@ editing to preserve parallel work.
 
 ## Personal workflow integration
 
-Use `route-task` for the shared model/effort and delegation policy and
-`master-workflow` for chat, checkout and host placement. Keep project-specific
+Follow the personal `~/.codex/AGENTS.md` for model, effort, delegation, chat,
+checkout and host placement. Keep project-specific
 science, commands and evidence requirements here; do not duplicate personal
 model tables or activate an automatic research/code/experiment loop.
 Preserve this project's existing context and source-of-truth layout. Before
