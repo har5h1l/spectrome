@@ -12,11 +12,16 @@ term) and ``local`` (``Hed`` and ``Heid``). A target set to ``analytical``
 builds no module and passes ``None`` to the forward model, which then uses its
 cached analytical kernel.
 
+An ``mlp`` or ``per_bin`` filter learns the kernel itself by default. With
+``form = "correction"`` it learns ``delta`` in ``F_analytical * (1 + delta)``,
+which starts at zero and keeps the subject's fitted ``tau_e``.
 """
 
+import torch
 from torch import nn
 
 from . import mlp as _mlp
+from .correction import CorrectionFilter
 from .gamma import GammaFilter, gamma_kernel
 from .per_bin import PerBinFilter
 
@@ -33,13 +38,21 @@ def _build_gamma(options, omega):
 def _build_per_bin(options, omega):
     if omega is None:
         raise ValueError("per_bin needs the frequency grid; pass omega to build_filters")
+    if options.get("form") == "correction":
+        return CorrectionFilter(PerBinFilter(omega, torch.zeros(len(omega), dtype=torch.complex128)))
     start = GammaFilter.resolve_init(options.get("init"))
     return PerBinFilter(omega, gamma_kernel(omega, start["shape"], start["tau"], start["gain"]))
 
 
 def _build_mlp(options, omega):
     # Look the class up at call time so tests can intercept construction.
-    return _mlp.FeMLP(**{key: value for key, value in options.items() if key != "type"})
+    network = _mlp.FeMLP(**{key: value for key, value in options.items() if key not in {"type", "form"}})
+    if options.get("form") != "correction":
+        return network
+    # A zero output layer makes delta exactly zero before the first update.
+    nn.init.zeros_(network.network[-1].weight)
+    nn.init.zeros_(network.network[-1].bias)
+    return CorrectionFilter(network)
 
 
 # type name -> (allowed options besides "type", builder(options, omega))
@@ -47,16 +60,18 @@ FILTER_TYPES = {
     "analytical": ((), None),
     "shared": ((), None),
     "gamma": (("init", "learn"), _build_gamma),
-    "per_bin": (("init",), _build_per_bin),
-    "mlp": (("hidden_sizes", "omega_scale", "activation", "tau_e_conditioned", "harmonics"), _build_mlp),
+    "per_bin": (("init", "form"), _build_per_bin),
+    "mlp": (("hidden_sizes", "omega_scale", "activation", "tau_e_conditioned", "harmonics", "form"),
+            _build_mlp),
 }
 
 
 def normalize_config(config):
     """Return ``{"graph": options, "local": options}``, each with a ``type``.
 
-    Check target, type, option names and harmonic bounds. The builders
-    validate the remaining filter values.
+    Check target, type, option names, form and harmonic bounds. The builders
+    validate the remaining filter values. ``form`` is kept only for a
+    correction, so a config without it is the free form.
     """
     if set(config) != {"filters"}:
         raise ValueError("model_config must contain only filters")
@@ -78,6 +93,13 @@ def normalize_config(config):
         unknown = set(options) - {"type"} - set(FILTER_TYPES[kind][0])
         if unknown:
             raise ValueError(f"unknown {kind} option {sorted(unknown)} for {target}")
+        if "form" in options:
+            if options["form"] not in {"free", "correction"}:
+                raise ValueError(f"{target} form must be free or correction")
+            if options["form"] == "free":
+                del options["form"]
+            elif "init" in options:
+                raise ValueError("a per_bin correction starts at zero and takes no init")
         if kind == "mlp":
             targets[target] = {**MLP_DEFAULTS, **options}
             _mlp.validate_harmonics(targets[target]["harmonics"])
@@ -91,7 +113,14 @@ def _filter_label(options):
         learned = ", ".join(("τ" if name == "tau" else name)
                             for name in order if name in options.get("learn", ()))
         return f"Gamma ({learned})"
-    return {"mlp": "MLP", "per_bin": "Per-bin", "analytical": "Analytical"}[kind]
+    label = {"mlp": "MLP", "per_bin": "Per-bin", "analytical": "Analytical"}[kind]
+    return f"{label} correction" if options.get("form") == "correction" else label
+
+
+def learned_options(config):
+    """Return the options of each learned slot, graph first."""
+    return [options for options in normalize_config(config).values()
+            if options["type"] not in {"analytical", "shared"}]
 
 
 def display_name(config):
@@ -102,7 +131,7 @@ def display_name(config):
     """
     targets = normalize_config(config)
     if targets["local"]["type"] == "shared":
-        return "Shared graph/local MLP"
+        return f"Shared graph/local {_filter_label(targets['graph'])}"
     if targets["graph"]["type"] != "analytical":
         label = _filter_label(targets["graph"])
         if targets["local"]["type"] != "analytical":

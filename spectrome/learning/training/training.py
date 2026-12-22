@@ -4,7 +4,7 @@ import torch
 
 from spectrome.filters import build_filters
 
-from ..spectra import subject_correlation
+from ..spectra import batch_correlations, stack_subjects
 from .settings import validate_training_inputs, validate_loss, validate_gradients
 
 
@@ -26,22 +26,13 @@ def train_filter(training_subjects, omega, model_config, training_config, *, on_
     torch.manual_seed(seed)
     model = build_filters(model_config, omega)
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
+    batch = stack_subjects(training_subjects)
     history = []
     for epoch in range(1, epochs + 1):
         model.train()
-        # Score the shared filters, called once per subject only when a filter
-        # reads that subject's frozen values (such as tau_e).
+        # Call the filters once per epoch and score all training subjects together.
         optimizer.zero_grad()
-        if model.needs_context:
-            train_scores = torch.stack([
-                subject_correlation(subject, model(omega, subject["parameters"]))
-                for subject in training_subjects
-            ])
-        else:
-            filters = model(omega)
-            train_scores = torch.stack([
-                subject_correlation(subject, filters) for subject in training_subjects
-            ])
+        train_scores = batch_correlations(batch, model(omega, batch["parameters"]))
         loss = 1 - train_scores.mean()
         validate_loss(loss, epoch)
 

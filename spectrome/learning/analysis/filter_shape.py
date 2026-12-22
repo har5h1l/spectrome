@@ -1,4 +1,8 @@
-"""Plot saved graph-filter shapes and measure per-bin harmonic content."""
+"""Plot saved filter shapes for one slot and measure per-bin harmonic content.
+
+With no run IDs, compare the matched frequency-only graph MLPs and per-bin
+fits. Pass run IDs and ``--slot`` to compare other runs.
+"""
 
 import argparse
 from pathlib import Path
@@ -10,9 +14,11 @@ import torch
 from ..paths import RESULTS
 from .index import select_runs
 from .loading import load_loocv_run, load_run_config
-from .reports import analytical_graph_filter, write_csv
+from .reports import analytical_filter, write_csv
 
 CAP = 8
+COLORS = ("#273443", "#4477AA", "#228866", "#8758A6", "#C76715", "#A93854", "#22A5B8",
+          "#8A7A1F", "#D46FA6")
 
 
 def harmonic_energy(values):
@@ -53,15 +59,25 @@ def reference_rows():
         per_bin, key=lambda row: float(row["learning_rate"]))
 
 
-def plot_shapes(path, curves):
+def selected_rows(run_ids, slot):
+    """Return the index rows of named LOOCV runs that learn an MLP or per-bin filter in ``slot``."""
+    if len(set(run_ids)) != len(run_ids) or len(run_ids) >= len(COLORS):
+        raise ValueError(f"Name at most {len(COLORS) - 1} different runs")
+    available = {row["run"]: row for row in select_runs() if row["evaluation"] == "loocv"}
+    for run_id in run_ids:
+        if run_id not in available or available[run_id][f"{slot}_filter"] not in {"mlp", "per_bin", "shared"}:
+            raise ValueError(f"{run_id}: not a completed run with an MLP or per-bin {slot} filter")
+    return [available[run_id] for run_id in run_ids]
+
+
+def plot_shapes(path, curves, slot):
     """Overlay across-subject magnitudes and phase of the mean complex response."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     figure, axes = plt.subplots(2, 1, sharex=True, figsize=(8, 6.1), layout="constrained")
-    colors = ("#273443", "#4477AA", "#228866", "#8758A6", "#C76715", "#A93854")
-    for (label, hz, values, grid_only), color in zip(curves, colors, strict=True):
+    for (label, hz, values, grid_only), color in zip(curves, COLORS):
         magnitudes = np.abs(values)
         mean = magnitudes.mean(axis=0)
         phase = np.unwrap(np.angle(values.mean(axis=0)))
@@ -75,7 +91,7 @@ def plot_shapes(path, curves):
         axis.axvspan(30, 45, color="#C38F51", alpha=0.10)
         axis.set_xlim(1.5, 45.5)
         axis.grid(axis="y", alpha=0.2)
-    axes[0].set_title("Held-out graph filters")
+    axes[0].set_title(f"Held-out {slot} filters")
     axes[0].set_yscale("log")
     axes[0].set_ylabel("Mean magnitude")
     axes[0].legend(ncol=2, fontsize=8, frameon=False)
@@ -85,19 +101,16 @@ def plot_shapes(path, curves):
     plt.close(figure)
 
 
-def plot_harmonics(path, energies):
+def plot_harmonics(path, energies, colors):
     """Show contributions per harmonic with the K=8 boundary."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     figure, axis = plt.subplots(figsize=(7.6, 4.2), layout="constrained")
-    colors = {"Analytical": "#273443"}
     for label, energy in energies:
         # A deviation curve shares its fit's color, dashed.
         fit = label.removesuffix(" minus analytical")
-        if fit not in colors:
-            colors[fit] = ("#C76715", "#A93854")[len(colors) - 1]
         color = colors[fit]
         harmonics = np.arange(1, energy.shape[-1] + 1)
         axis.semilogy(harmonics, energy.mean(axis=0), "--" if fit != label else ".-",
@@ -114,10 +127,16 @@ def plot_harmonics(path, energies):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("runs", nargs="*", help="run folders relative to results/")
+    parser.add_argument("--slot", choices=("graph", "local"), default="graph")
     parser.add_argument("--output", type=Path, default=RESULTS / "analysis/filter_shape")
     args = parser.parse_args(argv)
+    if args.slot == "local" and not args.runs:
+        parser.error("name the runs to compare for the local slot")
+    rows = selected_rows(args.runs, args.slot) if args.runs else reference_rows()
+    key = f"Fe_{args.slot}"
     curves, energies, fold_rows = [], [], []
-    for row in reference_rows():
+    for row in rows:
         run_dir = RESULTS / row["run"]
         result, cache = load_loocv_run(run_dir, load_run_config(run_dir))
         folds = result["folds"]
@@ -126,9 +145,9 @@ def main(argv=None):
         dense_hz = torch.arange(20, 451, dtype=torch.float64) / 10
         if not curves:
             subjects = {subject["subject_id"]: subject for subject in cache["subjects"]}
-            baseline = np.stack([analytical_graph_filter(subjects[subject_id], dense_hz)
+            baseline = np.stack([analytical_filter(subjects[subject_id], dense_hz)
                                  for subject_id in ids])
-            baseline_grid = np.stack([analytical_graph_filter(subjects[subject_id], measured)
+            baseline_grid = np.stack([analytical_filter(subjects[subject_id], measured)
                                       for subject_id in ids])
             curves.append(("Analytical", dense_hz.numpy(), baseline, False))
             analytical_energy = harmonic_energy(baseline_grid)
@@ -136,9 +155,9 @@ def main(argv=None):
             expected_ids, expected_grid = ids, measured
         if ids != expected_ids or not torch.equal(measured, expected_grid):
             raise ValueError(f"Subjects or frequencies differ for {row['run']}")
-        if row["graph_filter"] == "per_bin":
-            label = f"Per-bin, LR {float(row['learning_rate']):g}"
-            values = np.stack([fold["Fe_graph"].numpy() for fold in folds])
+        if row[f"{args.slot}_filter"] == "per_bin":
+            label = row["run"] if args.runs else f"Per-bin, LR {float(row['learning_rate']):g}"
+            values = np.stack([fold[key].numpy() for fold in folds])
             curves.append((label, measured.numpy(), values, True))
             energy = harmonic_energy(values)
             # The plan's check: what the learned filter adds to the analytical kernel.
@@ -157,19 +176,22 @@ def main(argv=None):
             dense = [fold["dense_filter"] for fold in folds]
             if any(not torch.equal(item["frequencies_hz"], dense_hz) for item in dense):
                 raise ValueError(f"Dense frequency grid differs for {row['run']}")
-            values = np.stack([item["Fe_graph"][subject_id].numpy()
+            values = np.stack([item[key][subject_id].numpy()
                                for item, subject_id in zip(dense, ids, strict=True)])
-            curves.append((f"Graph MLP, {row['size']}", dense_hz.numpy(), values, False))
+            label = row["run"] if args.runs else f"Graph MLP, {row['size']}"
+            curves.append((label, dense_hz.numpy(), values, False))
 
     args.output.mkdir(parents=True, exist_ok=True)
-    write_csv(args.output / "per_fold_harmonics.csv", fold_rows)
+    if fold_rows:
+        write_csv(args.output / "per_fold_harmonics.csv", fold_rows)
     write_csv(args.output / "harmonic_energy.csv", [
         {"filter": label, "harmonic": k, "mean_share": values.mean(),
          "subject_sd_share": values.std(ddof=1)}
         for label, energy in energies for k, values in enumerate(energy.T, start=1)
     ])
-    plot_shapes(args.output / "filter_shapes.png", curves)
-    plot_harmonics(args.output / "harmonic_energy.png", energies)
+    plot_shapes(args.output / "filter_shapes.png", curves, args.slot)
+    plot_harmonics(args.output / "harmonic_energy.png", energies,
+                   {label: color for (label, *_), color in zip(curves, COLORS)})
     for label, energy in energies:
         above_cap = energy[:, CAP:].sum(axis=-1)
         print(f"{label}: mean {above_cap.mean():.2%} above k={CAP}, "

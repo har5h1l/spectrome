@@ -4,9 +4,10 @@
 
 | Experiment | Question | Groups |
 | --- | --- | --- |
-| [Graph MLP](graph_mlp/README.md) | How does a learned graph filter compare with the analytical graph kernel? | Sweep, τe input, nested CV, six configured graph-only PE runs |
+| [Graph MLP](graph_mlp/README.md) | How does a learned graph filter compare with the analytical graph kernel? | Sweep, τe input, nested CV, six graph-only PE runs |
 | [Analytical baselines](analytical_baselines/README.md) | How much do parametric relaxations and free complex values help? | Gamma ladder and per-bin |
-| Joint filters ([configuration](../configs/joint_filters.toml)) | How do shared and separate learned graph and local filters compare? | 18 configured shared and separate MLP runs |
+| [Joint filters](joint_filters/README.md) | How do shared and separate learned graph and local filters compare? | 18 completed shared and separate MLP runs; 3 configured corrections |
+| [Isolation](isolation/README.md) | What does each learned filter contribute alone? | 13 configured local-only and graph-only runs |
 
 The size panel uses **small** = 1 × 32, **medium** = 3 × 128 and
 **large** = 5 × 128. Each fold uses the hash-pinned local cache at

@@ -7,7 +7,7 @@ import pytest
 from spectrome.learning import run
 from spectrome.learning.analysis.loading import load_run_config
 from spectrome.learning.paths import CONFIGS, COHORT_CACHE, RESULTS
-from spectrome.learning.training.experiments import load_experiment, verify_completed
+from spectrome.learning.training.experiments import load_experiment, validate_launch, verify_completed
 from spectrome.tests.test_training_analysis import records, run_entry, small_cache  # noqa: F401
 
 
@@ -87,7 +87,8 @@ def test_catalog_rejects_cache_with_wrong_hash(tmp_path):
 
 
 def test_joint_and_graph_pe_catalog_order_and_budget():
-    joint = load_experiment("joint_filters", verify_cache=False)
+    joint = [entry for entry in load_experiment("joint_filters", verify_cache=False)
+             if "/correction/" not in entry["id"]]
     graph = load_experiment("graph_mlp", only="positional_encoding/", verify_cache=False)
     assert len(joint) == 18 and len(graph) == 6
     assert [entry["id"].rsplit("/", 1)[-1] for entry in joint[:6]] == [
@@ -106,3 +107,89 @@ def test_joint_and_graph_pe_catalog_order_and_budget():
         assert filters["local"]["type"] == expected_local
         if expected_local == "mlp":
             assert filters["graph"] == filters["local"]
+
+
+def test_isolation_and_joint_correction_catalog():
+    isolation = load_experiment("isolation", verify_cache=False)
+    joint = load_experiment("joint_filters", only="correction/", verify_cache=False)
+    names = ["mlp_correction_medium_noPE", "mlp_correction_medium_K4", "mlp_correction_medium_K8",
+             "per_bin_correction_lr1e-3", "per_bin_correction_lr1e-2"]
+    free = ["per_bin_free_lr1e-3", "per_bin_free_lr1e-2", "mlp_free_medium_K4"]
+    assert [entry["id"] for entry in isolation] == (
+        [f"isolation/local/{name}" for name in names + free]
+        + [f"isolation/graph/{name}" for name in names])
+    rates = {"lr1e-3": 0.001, "lr1e-2": 0.01}
+    for entry in isolation:
+        _, slot, name = entry["id"].split("/")
+        filters = entry["model_config"]["filters"]
+        assert filters["graph" if slot == "local" else "local"] == {"type": "analytical"}
+        learned = filters[slot]
+        assert learned["type"] == ("mlp" if name.startswith("mlp") else "per_bin")
+        assert learned.get("form", "free") == ("correction" if "correction" in name else "free")
+        assert entry["training_config"] == {
+            "epochs": 5000, "learning_rate": rates.get(name.rsplit("_", 1)[-1], 0.0003), "seed": 7}
+        if learned["type"] == "mlp":
+            assert learned["hidden_sizes"] == [128, 128, 128]
+            assert name.endswith(f"K{learned['harmonics']}" if learned["harmonics"] else "noPE")
+    assert [entry["id"].rsplit("_", 1)[-1] for entry in joint] == ["noPE", "K4", "K8"]
+    for entry in joint:
+        filters = entry["model_config"]["filters"]
+        assert filters["graph"] == filters["local"] and filters["graph"]["form"] == "correction"
+
+
+HEADER = f"""
+title = "Test"
+question = "Test"
+cache = "{COHORT_CACHE.relative_to(RESULTS.parent).as_posix()}"
+cache_sha256 = "{'0' * 64}"
+[sizes]
+small = [4]
+[defaults]
+epochs = 2
+learning_rate = 0.1
+seed = 7
+"""
+
+
+def _load(tmp_path, runs, header=HEADER):
+    (tmp_path / "test.toml").write_text(header + runs)
+    return load_experiment("test", configs=tmp_path, results=tmp_path, verify_cache=False)
+
+
+@pytest.mark.parametrize("settings, message", [
+    ('graph = "per_bin"\nharmonics = 4', "does not use.*harmonics"),
+    ('graph = "per_bin"\ntau_e = true', "does not use.*tau_e"),
+    ('graph = "per_bin"\nsize = "small"', "does not use.*size"),
+    ('size = "small"\nlearn = ["tau"]', "does not use.*learn"),
+    ('graph = "per_bin"\nform = "correction"\ninit = { tau = 0.01 }', "does not use.*init"),
+    ('graph = "gamma"\nform = "correction"\nlearn = ["tau"]\ninit = {}', "does not use.*form"),
+    ('size = "small"\ninner_folds = 5', "does not use.*inner_folds"),
+    ('size = "small"\nepoch = 9', "does not use.*epoch"),
+    ('size = "huge"', "Unknown size"),
+    ('graph = "spline"', "Unknown filter"),
+    ('graph = "analytical"', "at least one target"),
+    ('size = "small"\nactivation = "relu"', "activation must be"),
+])
+def test_loader_rejects_settings_a_run_does_not_use(tmp_path, settings, message):
+    with pytest.raises(ValueError, match=message):
+        _load(tmp_path, f'[[runs]]\nid = "a"\n{settings}\n')
+
+
+def test_loader_checks_defaults_and_allows_shared_ones(tmp_path):
+    run_text = '[[runs]]\nid = "a"\nsize = "small"\n'
+    with pytest.raises(ValueError, match="unknown .defaults. settings.*epoch"):
+        _load(tmp_path, "epoch = 9\n" + run_text)
+    with pytest.raises(ValueError, match="unknown catalog settings.*default"):
+        _load(tmp_path, "[default]\nseed = 8\n" + run_text)
+    entry, = _load(tmp_path, "init = { tau = 0.01 }\n" + run_text)
+    assert "init" not in entry["model_config"]["filters"]["graph"]
+
+
+def test_invalid_filters_leave_no_run_folder(run_entry, tmp_path):
+    entry = {**run_entry, "model_config": {"filters": {
+        "graph": {"type": "analytical"}, "local": {"type": "analytical"}}}}
+    with pytest.raises(ValueError, match="at least one target"):
+        validate_launch(entry)
+    with pytest.raises(ValueError, match="at least one target"):
+        run.run_experiment(tmp_path / "invalid", entry)
+    assert not (tmp_path / "invalid").exists()

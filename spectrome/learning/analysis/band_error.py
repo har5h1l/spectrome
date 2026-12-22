@@ -38,14 +38,20 @@ from .index import select_runs
 BANDS = (("delta", 2.0, 4.0), ("theta", 4.0, 8.0), ("alpha", 8.0, 13.0),
          ("beta", 13.0, 30.0), ("gamma", 30.0, float("inf")))
 SUM_TOLERANCE = 1e-10
+HIGH_HZ = 25.0
+# The five-bin smoothing pads the last two bins with zeros.
+PADDED_BINS = 2
+
+
+def unit_shape(values):
+    """Return the demeaned, unit-norm spectrum that the loss compares."""
+    x = transform_spectra(values)
+    return x / x.norm(dim=-1, keepdim=True)
+
 
 def frequency_error(prediction, target):
     """Return ``e`` [R, F] with ``e.sum(-1) == 1 - r`` for each region."""
-    x = transform_spectra(prediction)
-    y = transform_spectra(target)
-    x = x / x.norm(dim=-1, keepdim=True)
-    y = y / y.norm(dim=-1, keepdim=True)
-    return 0.5 * (x - y) ** 2
+    return 0.5 * (unit_shape(prediction) - unit_shape(target)) ** 2
 
 
 def band_index(frequencies_hz):
@@ -68,10 +74,15 @@ def run_frequency_errors(run_dir):
         raise ValueError(f"{run_dir}: cache hash differs from config.json")
     results, cache, subjects = validate_loocv_results(run_dir / config["results_path"], cache_path)
     errors = {"analytical": [], "learned": []}
+    shapes = {"observed": [], "analytical": [], "learned": []}
     ids = []
     for fold in sorted(results["folds"], key=lambda fold: fold["held_out_subject_id"]):
         subject = subjects[fold["held_out_subject_id"]]
         ids.append(subject["subject_id"])
+        for name, values in (("observed", subject["empirical_meg"]),
+                             ("analytical", fold["analytical_prediction"]),
+                             ("learned", fold["learned_prediction"])):
+            shapes[name].append(unit_shape(values).mean(dim=0).numpy())
         for name in errors:
             e = frequency_error(fold[f"{name}_prediction"], subject["empirical_meg"]).mean(dim=0)
             saved = 1.0 - float(fold[f"{name}_correlation"])
@@ -80,7 +91,8 @@ def run_frequency_errors(run_dir):
                                  f"up to the saved 1 - r ({float(e.sum())} vs {saved})")
             errors[name].append(e.numpy())
     return {"subject_ids": ids, "frequencies_hz": results["frequencies_hz"].numpy(),
-            "analytical": np.stack(errors["analytical"]), "learned": np.stack(errors["learned"])}
+            "analytical": np.stack(errors["analytical"]), "learned": np.stack(errors["learned"]),
+            "shapes": {name: np.stack(values).mean(axis=0) for name, values in shapes.items()}}
 
 
 def band_rows(run, errors):
@@ -106,6 +118,21 @@ def band_rows(run, errors):
             "n_subjects_improved": int((reduction > 0).sum()), "n_subjects": len(reduction),
         })
     return rows
+
+
+def high_frequency_row(run, errors):
+    """Summarize misfit above 25 Hz, with and without the zero-padded end bins."""
+    high = errors["frequencies_hz"] > HIGH_HZ
+    interior = high.copy()
+    interior[-PADDED_BINS:] = False
+    row = {"run": run, "n_subjects": len(errors["analytical"])}
+    for name, mask in (("above_25hz", high), ("above_25hz_without_end_bins", interior)):
+        analytical = errors["analytical"][:, mask].sum(axis=1)
+        learned = errors["learned"][:, mask].sum(axis=1)
+        row.update({f"analytical_error_{name}": analytical.mean(),
+                    f"learned_error_{name}": learned.mean(),
+                    f"n_improved_{name}": int((analytical > learned).sum())})
+    return row
 
 
 def _write_csv(path, rows):
@@ -143,6 +170,34 @@ def _plot(path, frequencies, runs):
     plt.close(fig)
 
 
+def _plot_high_frequency(path, frequencies, runs):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, (left, right) = plt.subplots(1, 2, figsize=(12, 5.4))
+    shown = frequencies >= 20
+    first = next(iter(runs.values()))
+    left.plot(frequencies[shown], first["shapes"]["observed"][shown], color="black", lw=2.4,
+              label="Observed MEG")
+    curves = [("Analytical", first["shapes"]["analytical"], first["analytical"])] + [
+        (run, errors["shapes"]["learned"], errors["learned"]) for run, errors in runs.items()]
+    colors = plt.get_cmap("tab10" if len(curves) <= 10 else "tab20").colors
+    for index, (label, shape, error) in enumerate(curves):
+        style = {"color": colors[index % len(colors)], "lw": 1.6}
+        left.plot(frequencies[shown], shape[shown], label=label, **style)
+        right.plot(frequencies[shown], error.mean(axis=0)[shown], **style)
+    left.set(title="Mean spectrum used by the loss", ylabel="Normalized sqrt spectrum")
+    right.set(title="Held-out misfit per frequency", ylabel="Share of 1 - r")
+    for axis in (left, right):
+        axis.axvline(HIGH_HZ, color="0.7", lw=0.8, zorder=0)
+        axis.set(xlabel="Frequency (Hz)", xlim=(20, frequencies[-1]))
+    fig.legend(*left.get_legend_handles_labels(), loc="outside lower center", ncol=3, fontsize=7,
+               frameon=False)
+    fig.set_layout_engine("constrained")
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("runs", nargs="*",
@@ -174,7 +229,10 @@ def main(argv=None):
     ]
     _write_csv(args.output / "per_frequency.csv", frequency_rows)
     _plot(args.output / "per_frequency.png", frequencies, runs)
-    print(f"Wrote {repo_relative(args.output)}: bands.csv, per_frequency.csv, per_frequency.png")
+    _write_csv(args.output / "high_frequency.csv",
+               [high_frequency_row(run, errors) for run, errors in runs.items()])
+    _plot_high_frequency(args.output / "spectra_above_25hz.png", frequencies, runs)
+    print(f"Wrote band, per-frequency and above-25 Hz tables and figures to {repo_relative(args.output)}")
 
 
 if __name__ == "__main__":

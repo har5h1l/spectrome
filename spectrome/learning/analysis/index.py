@@ -4,7 +4,7 @@ import argparse
 import csv
 from pathlib import Path
 
-from spectrome.filters import display_name
+from spectrome.filters import display_name, learned_options
 
 from .loading import load_run_config, load_saved_object
 from .reports import write_csv
@@ -31,7 +31,7 @@ def run_row(root, run_dir):
     if config["evaluation"] == "nested_cross_validation":
         summary = load_saved_object(run_dir / "results.pt")["outer_summary"]
         return {**row, "evaluation": "nested", "filter": "MLP (selected)",
-                "graph_filter": "mlp", "local_filter": "analytical", "size": "",
+                "graph_filter": "mlp", "local_filter": "analytical", "form": "free", "size": "",
                 "hidden_sizes": "", "harmonics": 0, "local_harmonics": "",
                 "tau_e_conditioned": False, "epochs": "", "learning_rate": "",
                 "seed": config["protocol"]["training_seed"],
@@ -42,16 +42,18 @@ def run_row(root, run_dir):
     training = config["training_config"]
     filters = config["model_config"]["filters"]
     graph, local = filters["graph"], filters["local"]
-    widths = graph.get("hidden_sizes", local.get("hidden_sizes", []))
+    learned = learned_options(config["model_config"])
+    widths = learned[0].get("hidden_sizes", [])
     with (run_dir / "tables/subject_scores.csv").open(newline="", encoding="utf-8") as stream:
         scores = list(csv.DictReader(stream))
     return {**row, "evaluation": "loocv", "filter": display_name(config["model_config"]),
             "graph_filter": graph["type"], "local_filter": local["type"],
+            "form": learned[0].get("form", "free"),
             "size": SIZES.get(tuple(widths), ""), "hidden_sizes": str(widths) if widths else "",
-            "harmonics": graph.get("harmonics", 0),
+            "harmonics": graph.get("harmonics", "" if graph["type"] == "analytical" else 0),
             "local_harmonics": (graph.get("harmonics", 0) if local["type"] == "shared"
                                 else local.get("harmonics", "")),
-            "tau_e_conditioned": graph.get("tau_e_conditioned", False),
+            "tau_e_conditioned": any(item.get("tau_e_conditioned", False) for item in learned),
             "epochs": training["epochs"], "learning_rate": training["learning_rate"],
             "seed": training["seed"], "n_subjects": len(scores),
             "mean_analytical_r": config["mean_analytical_correlation"],

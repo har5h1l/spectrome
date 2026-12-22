@@ -122,3 +122,26 @@ id = "separate_mlps/large_K4"
 local = "mlp"
 size = "large"
 harmonics = 4
+
+# Separate MLPs in the correction form. Review the isolation runs before launching these.
+
+[[runs]]
+id = "correction/medium_noPE"
+local = "mlp"
+form = "correction"
+size = "medium"
+harmonics = 0
+
+[[runs]]
+id = "correction/medium_K4"
+local = "mlp"
+form = "correction"
+size = "medium"
+harmonics = 4
+
+[[runs]]
+id = "correction/medium_K8"
+local = "mlp"
+form = "correction"
+size = "medium"
+harmonics = 8

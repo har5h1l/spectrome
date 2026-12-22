@@ -19,11 +19,11 @@ from .training.records import (
 def run_experiment(run_dir, entry):
     """Fit a fresh run against its pinned cache and verify before completion."""
     run_dir = Path(run_dir)
+    validate_launch(entry)  # an invalid entry must not leave a folder behind
     config = initialize_run(run_dir, entry)
     with run_log(run_dir):
         try:
             cache = prepare_run_cache(run_dir, config)
-            validate_launch(entry, cache["omega"])
             print(f"Prepared {config['n_subjects']} subjects in {run_dir}", flush=True)
             started = time.perf_counter()
             if entry["evaluation"] == "nested_cross_validation":

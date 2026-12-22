@@ -77,8 +77,8 @@ def transform_spectra(values):
     transformed = smoothed.clamp_min(1e-12).sqrt()
     return transformed - transformed.mean(dim=-1, keepdim=True)
 
-def spectral_correlation(prediction, target, *, target_norm=None):
-    """Mean regional Pearson correlation over frequency for one subject.
+def _regional_correlations(prediction, target, target_norm=None):
+    """Pearson correlation over frequency for each row of ``prediction``.
 
     Fail on nonfinite or near-constant spectra instead of dropping regions.
     With target_norm supplied, target must already be transformed and demeaned.
@@ -90,7 +90,12 @@ def spectral_correlation(prediction, target, *, target_norm=None):
     if (not torch.isfinite(x).all() or not torch.isfinite(y).all()
             or (xnorm <= 1e-12).any() or (ynorm <= 1e-12).any()):
         raise ValueError("Spectral correlation requires finite, nonconstant regional spectra")
-    return ((x * y).sum(dim=-1) / (xnorm * ynorm)).mean()
+    return (x * y).sum(dim=-1) / (xnorm * ynorm)
+
+
+def spectral_correlation(prediction, target, *, target_norm=None):
+    """Mean regional Pearson correlation over frequency for one subject."""
+    return _regional_correlations(prediction, target, target_norm).mean()
 
 
 def subject_correlation(subject, filters=None):
@@ -105,6 +110,55 @@ def subject_correlation(subject, filters=None):
         predict_spectra(subject, filters), subject["transformed_target"],
         target_norm=subject["target_norm"],
     )
+
+
+def stack_subjects(subjects):
+    """Stack prepared subjects so one forward call scores all of them.
+
+    Every subject must have the same observed regions, mode count and array
+    shapes. ``parameters`` holds one column [S, 1] per fitted parameter, which
+    broadcasts against the frequency grid.
+    """
+    if not subjects:
+        raise ValueError("subjects must not be empty")
+    first = subjects[0]
+
+    def shapes(subject):
+        response = subject["spectral_response"]
+        return {key: value.shape if torch.is_tensor(value) else value
+                for key, value in (*response.items(), ("target", subject["transformed_target"]))}
+
+    if any(not torch.equal(subject["observed_regions"], first["observed_regions"])
+           or shapes(subject) != shapes(first) for subject in subjects):
+        raise ValueError("Batched subjects must share observed regions, mode count and array shapes")
+    return {
+        "observed_regions": first["observed_regions"],
+        "parameters": {
+            name: torch.stack([torch.as_tensor(subject["parameters"][name]).reshape(1)
+                               for subject in subjects])
+            for name in first["parameters"]},
+        "spectral_response": {
+            key: (torch.stack([subject["spectral_response"][key] for subject in subjects])
+                  if torch.is_tensor(value) else value)
+            for key, value in first["spectral_response"].items()},
+        "transformed_target": torch.stack([subject["transformed_target"] for subject in subjects]),
+        "target_norm": torch.stack([subject["target_norm"] for subject in subjects]),
+    }
+
+
+def batch_correlations(batch, filters):
+    """Score every subject of ``stack_subjects`` at once; return one value each.
+
+    A filter is one kernel [F] for all subjects or one kernel per subject
+    [S, F]. Each score equals ``subject_correlation`` for that subject.
+    """
+    Fe_graph, Fe_local = split_filters(filters)
+    _, output = nt.evaluate_spectral_response_torch(batch["spectral_response"], Fe_graph, Fe_local)
+    prediction = output.transpose(1, 2)[:, batch["observed_regions"]]
+    return _regional_correlations(
+        prediction.flatten(0, 1), batch["transformed_target"].flatten(0, 1),
+        batch["target_norm"].flatten(),
+    ).reshape(prediction.shape[:2]).mean(dim=1)
 
 
 @torch.no_grad()

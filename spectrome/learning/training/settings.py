@@ -7,7 +7,6 @@ import torch
 from spectrome.filters import normalize_config
 
 
-
 def validate_fit_settings(model_config, training_config):
     """Check fit settings before starting optimization."""
     normalize_config(model_config)
@@ -50,8 +49,9 @@ def normalize_candidates(candidates, training_seed):
         if set(training_config) != {"epochs", "learning_rate"}:
             raise ValueError(f"{candidate_id}: training_config must specify epochs and learning_rate only")
         validate_fit_settings(model_config, {**training_config, "seed": training_seed})
-        if any(options.get("tau_e_conditioned") for options in normalize_config(model_config).values()):
-            raise ValueError("Nested cross-validation does not support tau_e_conditioned models")
+        if any(options.get("tau_e_conditioned") or options.get("form") == "correction"
+               for options in normalize_config(model_config).values()):
+            raise ValueError("Nested cross-validation does not support tau_e_conditioned or correction models")
         normalized.append({
             "candidate_id": candidate_id,
             "model_config": {"filters": normalize_config(model_config)},

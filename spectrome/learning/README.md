@@ -14,9 +14,12 @@ maps to `results/<experiment>/<id>/`. A run gives only what differs from
 `[defaults]`; the loader expands it to the saved `model_config` and
 `training_config`. The short keys are:
 
-- `graph`: `mlp` (default), `gamma` or `per_bin`.
+- `graph`: `mlp` (default), `gamma`, `per_bin` or `analytical`.
 - `local`: `analytical` (default), `shared` (the graph MLP also fills the
-  local slot) or `mlp` (a separate local MLP with the same settings).
+  local slot), `mlp`, `per_bin` or `gamma`. Two learned slots use the same
+  settings but separate weights.
+- `form`: `free` (default) learns the kernel; `correction` learns a change to
+  the analytical kernel. It applies to `mlp` and `per_bin`.
 - MLP settings: `size` (a name from `[sizes]`) or `hidden_sizes`,
   `activation` (default `tanh`), `harmonics` (default 0) and `tau_e = true`.
 - Gamma and per-bin settings: `learn` and `init`.
@@ -32,6 +35,11 @@ activation = "sigmoid"
 epochs = 500
 learning_rate = 0.001
 ```
+
+A run may give only settings that its filter types use; the loader rejects the
+rest, unknown names in `[defaults]`, and any run whose filters cannot be built.
+`--dry-run` makes the same checks. `[defaults]` may hold a setting that only
+some runs use, such as `init`.
 
 The catalog does not record which runs are done. A run is complete when its
 results folder holds a complete `config.json`, and the test suite checks
@@ -71,11 +79,27 @@ python -m spectrome.learning.run joint_filters --dry-run
 python -m spectrome.learning.run graph_mlp --only positional_encoding/ --dry-run
 ```
 
-The joint catalog lists 18 runs with medium first, then small and large.
-Each size starts with both noPE and K8 configurations before K4. The six
-graph-only PE runs follow the joint experiment. The medium K8 shared and
-separate fold-0 smoke fits are the next checkpoint and require separate
-authorization.
+## Corrections and isolated filters
+
+With `form = "correction"`, a filter is `F_analytical * (1 + delta)`.
+`F_analytical` is the shape-2 gamma kernel at the subject's fitted `tau_e`.
+`delta` is one complex value per frequency, shared by all subjects. The MLP's
+output layer and the per-bin values start at zero, so the first training loss
+equals the analytical loss. Saved and dense filter values are the full filter,
+not `delta`. Saved configs record `form` only for corrections.
+
+`configs/isolation.toml` learns one slot at a time.
+
+```bash
+python -m spectrome.learning.run isolation --only local/ --dry-run
+```
+
+## Training step
+
+Each epoch calls the filters once and scores all training subjects in one
+batched forward call. All subjects must share observed regions and mode count;
+`stack_subjects` stops the run otherwise. Held-out evaluation and replay still
+score one subject at a time.
 
 ## Artifacts and verification
 
@@ -91,7 +115,8 @@ settings and state dict. The file is replaced atomically as folds complete.
 MLP responses are also exported on a 0.1 Hz grid from 2 through 45 Hz.
 Per-bin values stay on the fitted 40-bin grid. Progress logs record fold
 start and end plus the first, last and every 100th epoch. Full recorded
-per-epoch curves live in `tables/training_history.csv`.
+per-epoch curves live in `tables/training_history.csv`. Git ignores that
+table and both filter-value tables for new runs; `results.pt` keeps the values.
 
 LOOCV fits fixed epochs with fresh weights and Adam in each fold. Nested CV
 uses the same storage contract, with candidate configurations, inner
@@ -117,12 +142,14 @@ python -m spectrome.learning.analysis.index
 python -m spectrome.learning.analysis.rankings ranking --experiment graph_mlp
 python -m spectrome.learning.analysis.band_error --experiment analytical_baselines
 python -m spectrome.learning.analysis.filter_shape
+python -m spectrome.learning.analysis.filter_shape <run ids> --slot local --output <folder>
 ```
 
 The ranking command accepts `--run-ids`. Use explicit run IDs for a named
 comparison snapshot to keep its family fixed. Band analysis accepts
 optional run IDs and splits the held-out spectral misfit into delta, theta,
-alpha, beta and gamma bands. The filter-shape command overlays the saved
+alpha, beta and gamma bands. It also writes a table and figure for
+frequencies above 25 Hz. The filter-shape command overlays the saved
 frequency-only MLPs, per-bin fits and analytical controls and measures
 per-bin harmonic content on the fitted grid.
 

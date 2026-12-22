@@ -26,10 +26,12 @@ class FeMLP(nn.Module):
 
     Input:
         omega: [F] angular frequencies in radians per second.
-        context: Includes a finite positive tau_e in seconds for conditioned models.
+        context: Includes a finite positive tau_e in seconds for conditioned models,
+            one scalar or a column [S, 1] with one value per subject.
 
     Output:
-        A complex tensor [F] with one filter value per frequency.
+        A complex tensor [F] with one filter value per frequency, or [S, F] when a
+        conditioned model receives a column of tau_e values.
     """
 
     def __init__(self, hidden_sizes, omega_scale, activation="tanh",
@@ -85,10 +87,13 @@ class FeMLP(nn.Module):
                                         device=normalized_omega.device)
             except (TypeError, ValueError, RuntimeError) as error:
                 raise ValueError("tau_e_conditioned model requires a finite positive scalar tau_e") from error
-            if (tau_e.numel() != 1 or not torch.isfinite(tau_e).all()
+            is_column = tau_e.ndim == 2 and tau_e.shape[1] == 1
+            if (not (tau_e.numel() == 1 or is_column) or not torch.isfinite(tau_e).all()
                     or not (tau_e > 0).all()):
                 raise ValueError("tau_e_conditioned model requires a finite positive scalar tau_e")
-            tau_feature = (tau_e.reshape(()) / 0.01).expand_as(normalized_omega)
-            inputs = torch.cat((inputs, tau_feature.unsqueeze(-1)), dim=-1)
+            tau_feature = (tau_e if is_column else tau_e.reshape(())) / 0.01
+            tau_feature = tau_feature.expand(*tau_feature.shape[:-1], *normalized_omega.shape)
+            inputs = torch.cat((inputs.expand(*tau_feature.shape, -1),
+                                tau_feature.unsqueeze(-1)), dim=-1)
         components = self.network(inputs)
         return torch.complex(components[..., 0], components[..., 1])

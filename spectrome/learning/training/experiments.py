@@ -4,6 +4,8 @@ import math
 from pathlib import Path
 import tomllib
 
+import torch
+
 from spectrome.filters import build_filters, normalize_config
 
 from ..paths import COHORT_CACHE, CONFIGS, REPO, RESULTS
@@ -21,6 +23,7 @@ def load_experiment(name, *, configs=CONFIGS, repo=REPO, results=RESULTS, only=N
     if not name or name in {".", ".."} or Path(name).name != name:
         raise ValueError("Experiment name must be a single path component")
     config = tomllib.loads((Path(configs) / f"{name}.toml").read_text())
+    _reject_unknown(set(config) - CATALOG_KEYS, f"{name}: unknown catalog settings")
     if config["cache"] != COHORT_CACHE.relative_to(REPO).as_posix():
         raise ValueError("Experiment must use the canonical cohort cache")
     cache = Path(repo) / config["cache"]
@@ -30,6 +33,7 @@ def load_experiment(name, *, configs=CONFIGS, repo=REPO, results=RESULTS, only=N
     if verify_cache and file_sha256(cache) != digest:
         raise ValueError("Experiment cache hash differs from the declared hash")
     defaults = config.get("defaults", {})
+    _reject_unknown(set(defaults) - DEFAULT_KEYS, f"{name}: unknown [defaults] settings")
     sizes = config.get("sizes", {})
     seen = set()
     by_id = {}
@@ -44,12 +48,11 @@ def load_experiment(name, *, configs=CONFIGS, repo=REPO, results=RESULTS, only=N
         if any(run_id.startswith(other + "/") or other.startswith(run_id + "/") for other in seen):
             raise ValueError(f"Run IDs cannot contain one another: {run_id}")
         seen.add(run_id)
-        unknown = set(run) - RUN_KEYS
-        if unknown:
-            raise ValueError(f"{run_id}: unknown run settings {sorted(unknown)}")
         entry = {"id": f"{name}/{run_id}", "completed": _is_complete(Path(results) / name / run_id),
                  "cache_path": config["cache"], "cache_sha256": config["cache_sha256"]}
         if "candidates" in run:
+            _reject_unknown(set(run) - {"id", "candidates", *NESTED_KEYS},
+                            f"{run_id}: settings nested cross-validation does not use")
             entry["evaluation"] = "nested_cross_validation"
             protocol = {key: run[key] for key in NESTED_KEYS}
             protocol["candidates"] = [_candidate(name, by_id, candidate) for candidate in run["candidates"]]
@@ -60,10 +63,11 @@ def load_experiment(name, *, configs=CONFIGS, repo=REPO, results=RESULTS, only=N
         else:
             entry["evaluation"] = "leave_one_subject_out"
             settings = {**defaults, **run}
+            _reject_unknown(set(run) - _used_keys(settings), f"{run_id}: settings this run does not use")
             entry["model_config"] = {"filters": normalize_config({"filters": _filters(settings, sizes)})}
             entry["training_config"] = {key: settings[key] for key in ("epochs", "learning_rate", "seed")}
-            validate_fit_settings(entry["model_config"], entry["training_config"])
             by_id[run_id] = entry
+        validate_launch(entry)
         if only is None or run_id.startswith(only):
             expanded.append(entry)
     if not expanded:
@@ -71,12 +75,40 @@ def load_experiment(name, *, configs=CONFIGS, repo=REPO, results=RESULTS, only=N
     return expanded
 
 
-# Settings a [[runs]] entry (or [defaults]) may give.
+# Settings each part of a catalog may give. A run may give only settings it uses;
+# [defaults] may also hold a setting that only some runs use.
+CATALOG_KEYS = {"title", "question", "cache", "cache_sha256", "defaults", "sizes", "runs"}
 NESTED_KEYS = ("outer_strategy", "outer_folds", "inner_folds", "split_seed", "training_seed",
                "declared_comparisons")
-RUN_KEYS = {"id", "epochs", "learning_rate", "seed", "graph", "local", "size", "hidden_sizes",
-            "activation", "harmonics", "tau_e", "omega_scale", "learn", "init", "candidates",
-            *NESTED_KEYS}
+FIT_KEYS = {"epochs", "learning_rate", "seed", "graph", "local"}
+FILTER_KEYS = {
+    "analytical": set(), "shared": set(),
+    "mlp": {"size", "hidden_sizes", "activation", "harmonics", "tau_e", "omega_scale", "form"},
+    "gamma": {"learn", "init"},
+    "per_bin": {"init", "form"},
+}
+DEFAULT_KEYS = FIT_KEYS.union(*FILTER_KEYS.values())
+
+
+def _reject_unknown(keys, message):
+    if keys:
+        raise ValueError(f"{message}: {sorted(keys)}")
+
+
+def _slot_kinds(settings):
+    return {"graph": settings.get("graph", "mlp"), "local": settings.get("local", "analytical")}
+
+
+def _used_keys(settings):
+    """Return the settings that change a run with these filter types and form."""
+    used = {"id", *FIT_KEYS}
+    for kind in _slot_kinds(settings).values():
+        if kind not in FILTER_KEYS:
+            raise ValueError(f"Unknown filter: {kind}")
+        keys = FILTER_KEYS[kind]
+        # A correction starts at zero, so only the free form has a starting kernel.
+        used |= keys - {"init"} if settings.get("form") == "correction" and kind == "per_bin" else keys
+    return used
 
 
 def _is_complete(directory):
@@ -87,36 +119,34 @@ def _is_complete(directory):
     return load_run_config(directory).get("status") == "complete"
 
 
-def _graph_filter(settings, sizes):
-    kind = settings.get("graph", "mlp")
+def _filter(kind, settings, sizes):
+    """Expand one slot's filter type with the run's settings for that type."""
+    if kind in {"analytical", "shared"}:
+        return {"type": kind}
+    form = settings.get("form", "free")
     if kind == "mlp":
         if ("size" in settings) == ("hidden_sizes" in settings):
             raise ValueError("An MLP gives exactly one of size or hidden_sizes")
+        if "size" in settings and settings["size"] not in sizes:
+            raise ValueError(f"Unknown size: {settings['size']}")
         hidden = sizes[settings["size"]] if "size" in settings else settings["hidden_sizes"]
-        return {"type": "mlp", "hidden_sizes": list(hidden),
-                "omega_scale": settings.get("omega_scale", 2 * math.pi * 45),
-                "activation": settings.get("activation", "tanh"),
-                "tau_e_conditioned": settings.get("tau_e", False),
-                "harmonics": settings.get("harmonics", 0)}
-    if kind == "gamma":
-        return {"type": "gamma", "learn": list(settings["learn"]), "init": dict(settings["init"])}
-    if kind == "per_bin":
-        return {"type": "per_bin", "init": dict(settings["init"])}
-    raise ValueError(f"Unknown graph filter: {kind}")
+        options = {"hidden_sizes": list(hidden),
+                   "omega_scale": settings.get("omega_scale", 2 * math.pi * 45),
+                   "activation": settings.get("activation", "tanh"),
+                   "tau_e_conditioned": settings.get("tau_e", False),
+                   "harmonics": settings.get("harmonics", 0)}
+    elif kind == "gamma":
+        options = {"learn": list(settings["learn"]), "init": dict(settings["init"])}
+    elif kind == "per_bin":
+        options = {} if form == "correction" else {"init": dict(settings["init"])}
+    else:
+        raise ValueError(f"Unknown filter: {kind}")
+    return {"type": kind, **options, **({} if form == "free" else {"form": form})}
 
 
 def _filters(settings, sizes):
-    graph = _graph_filter(settings, sizes)
-    local = settings.get("local", "analytical")
-    if local == "analytical":
-        return {"graph": graph, "local": {"type": "analytical"}}
-    if local == "shared":
-        return {"graph": graph, "local": {"type": "shared"}}
-    if local == "mlp":
-        if graph["type"] != "mlp":
-            raise ValueError("A separate local MLP needs a graph MLP")
-        return {"graph": graph, "local": dict(graph)}
-    raise ValueError(f"Unknown local filter: {local}")
+    """Expand both slots. Two learned slots use the same settings."""
+    return {slot: _filter(kind, settings, sizes) for slot, kind in _slot_kinds(settings).items()}
 
 
 def _candidate(name, by_id, run_id):
@@ -172,8 +202,12 @@ def verify_completed(entry, root=RESULTS):
     return directory
 
 
-def validate_launch(entry, omega):
-    """Check filter values on the actual cache grid before optimization."""
+def validate_launch(entry):
+    """Check the fit settings and build every filter once, without the cache.
+
+    One placeholder frequency is enough: no option's validity depends on the grid.
+    """
+    omega = torch.ones(1, dtype=torch.float64)
     if entry["evaluation"] == "nested_cross_validation":
         for candidate in entry["protocol"]["candidates"]:
             build_filters(candidate["model_config"], omega)

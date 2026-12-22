@@ -1,0 +1,111 @@
+title = "Local and graph filters in isolation"
+question = "What does each learned filter contribute when the other stays analytical?"
+cache = "results/caches/cohort.pt"
+cache_sha256 = "bd3effc80c0ba5640e9e4b9893e9921e17b85a176c5b5e0237828ca2898e53e1"
+
+[defaults]
+epochs = 5000
+learning_rate = 0.0003
+seed = 7
+
+[sizes]
+medium = [128, 128, 128]
+
+# form = "correction" learns delta in F_analytical * (1 + delta), starting at zero.
+# The free form learns the kernel itself, the same for every subject.
+
+# Stage 1: learn the local filter; the graph filter stays analytical.
+
+[[runs]]
+id = "local/mlp_correction_medium_noPE"
+graph = "analytical"
+local = "mlp"
+form = "correction"
+size = "medium"
+harmonics = 0
+
+[[runs]]
+id = "local/mlp_correction_medium_K4"
+graph = "analytical"
+local = "mlp"
+form = "correction"
+size = "medium"
+harmonics = 4
+
+[[runs]]
+id = "local/mlp_correction_medium_K8"
+graph = "analytical"
+local = "mlp"
+form = "correction"
+size = "medium"
+harmonics = 8
+
+[[runs]]
+id = "local/per_bin_correction_lr1e-3"
+graph = "analytical"
+local = "per_bin"
+form = "correction"
+learning_rate = 0.001
+
+[[runs]]
+id = "local/per_bin_correction_lr1e-2"
+graph = "analytical"
+local = "per_bin"
+form = "correction"
+learning_rate = 0.01
+
+[[runs]]
+id = "local/per_bin_free_lr1e-3"
+graph = "analytical"
+local = "per_bin"
+init = { tau = 0.01, gain = 1.0, shape = 2.0 }
+learning_rate = 0.001
+
+[[runs]]
+id = "local/per_bin_free_lr1e-2"
+graph = "analytical"
+local = "per_bin"
+init = { tau = 0.01, gain = 1.0, shape = 2.0 }
+learning_rate = 0.01
+
+[[runs]]
+id = "local/mlp_free_medium_K4"
+graph = "analytical"
+local = "mlp"
+size = "medium"
+harmonics = 4
+
+# Stage 2: the matched graph-only corrections; the local filter stays analytical.
+
+[[runs]]
+id = "graph/mlp_correction_medium_noPE"
+graph = "mlp"
+form = "correction"
+size = "medium"
+harmonics = 0
+
+[[runs]]
+id = "graph/mlp_correction_medium_K4"
+graph = "mlp"
+form = "correction"
+size = "medium"
+harmonics = 4
+
+[[runs]]
+id = "graph/mlp_correction_medium_K8"
+graph = "mlp"
+form = "correction"
+size = "medium"
+harmonics = 8
+
+[[runs]]
+id = "graph/per_bin_correction_lr1e-3"
+graph = "per_bin"
+form = "correction"
+learning_rate = 0.001
+
+[[runs]]
+id = "graph/per_bin_correction_lr1e-2"
+graph = "per_bin"
+form = "correction"
+learning_rate = 0.01

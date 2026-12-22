@@ -13,7 +13,7 @@ from pathlib import Path
 from statistics import mean, stdev
 from tempfile import TemporaryDirectory
 
-from spectrome.filters import display_name
+from spectrome.filters import display_name, learned_options
 
 from ..paths import REPO, RESULTS
 from .loading import load_loocv_scores, load_run_config
@@ -22,9 +22,9 @@ from .reports import write_csv
 from .statistics import apply_bonferroni, paired_fisher_z_test
 
 def _model_fields(model):
-    graph = model["filters"]["graph"]
-    return {"filter": display_name(model), "hidden_sizes": json.dumps(graph.get("hidden_sizes", [])),
-            "activation": graph.get("activation", ""), "omega_scale": graph.get("omega_scale", ""),
+    learned = learned_options(model)[0]
+    return {"filter": display_name(model), "hidden_sizes": json.dumps(learned.get("hidden_sizes", [])),
+            "activation": learned.get("activation", ""), "omega_scale": learned.get("omega_scale", ""),
             "model_config": json.dumps(model, sort_keys=True)}
 
 

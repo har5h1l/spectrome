@@ -9,7 +9,7 @@ from spectrome.filters import display_name
 
 from .loading import validate_loocv_results
 from .reports import (
-    normalize_spectra, analytical_graph_filter, prepare_cohort_plot_series, subject_plot_rows,
+    normalize_spectra, analytical_filter, prepare_cohort_plot_series, subject_plot_rows,
 )
 
 ANALYTICAL_COLOR = "C0"
@@ -222,7 +222,7 @@ def _plot_subject_figures(subject_records, learned_label, cache, subjects, regio
                  if record[f"Fe_{target}"] is not None]
         figure, axes = plt.subplots(len(slots), 2, figsize=(6, 2.8 * len(slots)), sharex=True,
                                     squeeze=False, layout="constrained")
-        baseline = analytical_graph_filter(subject, cache["frequencies_hz"]).numpy()
+        baseline = analytical_filter(subject, cache["frequencies_hz"]).numpy()
         for (target, learned), (magnitude, phase) in zip(slots, axes):
             for label, values, color, linestyle in (
                 ("Analytical", baseline, ANALYTICAL_COLOR, "--"),

@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from spectrome.filters import display_name
+from spectrome.filters import display_name, gamma_kernel
 
 from ..spectra import transform_spectra
 from .loading import validate_loocv_results
@@ -26,10 +26,9 @@ def regional_scores(prediction, target):
     return (normalize_spectra(prediction) * normalize_spectra(target)).sum(dim=-1)
 
 
-def analytical_graph_filter(subject, frequencies):
-    tau_e = subject["parameters"]["tau_e"]
-    omega = 2 * torch.pi * frequencies
-    return (1 / tau_e**2) / (1j * omega + 1 / tau_e)**2
+def analytical_filter(subject, frequencies):
+    """The subject's shape-2 kernel, the control for either slot."""
+    return gamma_kernel(2 * torch.pi * frequencies, 2, subject["parameters"]["tau_e"])
 
 
 def prepare_cohort_plot_series(subject_records, subjects, series_specs):
@@ -107,7 +106,7 @@ def loocv_report_rows(results, cache):
 
 def filter_value_rows(base, subject, frequencies, learned):
     """Export complex responses and their magnitude and phase."""
-    control = analytical_graph_filter(subject, frequencies)
+    control = analytical_filter(subject, frequencies)
     analytical_parts = (control.real, control.imag, control.abs(), control.angle())
     learned_parts = (learned.real, learned.imag, learned.abs(), learned.angle())
     labels = ("real", "imaginary", "magnitude", "phase_rad")
