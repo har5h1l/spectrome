@@ -7,7 +7,7 @@
 | [Graph MLP](graph_mlp/README.md) | How does a learned graph filter compare with the analytical graph kernel? | Sweep, τe input, nested CV, six graph-only PE runs |
 | [Analytical baselines](analytical_baselines/README.md) | How much do parametric relaxations and free complex values help? | Gamma ladder and per-bin |
 | [Joint filters](joint_filters/README.md) | How do shared and separate learned graph and local filters compare? | 18 completed shared and separate MLP runs; 3 configured corrections |
-| [Isolation](isolation/README.md) | What does each learned filter contribute alone? | 13 configured local-only and graph-only runs |
+| [Isolation](isolation/README.md) | What does each learned filter contribute alone? | 13 completed local-only and graph-only runs |
 
 The size panel uses **small** = 1 × 32, **medium** = 3 × 128 and
 **large** = 5 × 128. Each fold uses the hash-pinned local cache at
@@ -71,6 +71,19 @@ they were generated.
 | [`graph_mlp/tau_e/h32_tanh_e5000_lr3e-4`](graph_mlp/tau_e/h32_tanh_e5000_lr3e-4/summary.md) | MLP | [32] | 5000 | 0.0003 | 0.860710 | +0.008317 | 28/36 |
 | [`graph_mlp/tau_e/h32x2_tanh_e5000_lr3e-4`](graph_mlp/tau_e/h32x2_tanh_e5000_lr3e-4/summary.md) | MLP | [32, 32] | 5000 | 0.0003 | 0.863121 | +0.010728 | 31/36 |
 | [`graph_mlp/tau_e/h64x5_tanh_e5000_lr3e-4`](graph_mlp/tau_e/h64x5_tanh_e5000_lr3e-4/summary.md) | MLP | [64, 64, 64, 64, 64] | 5000 | 0.0003 | 0.867290 | +0.014897 | 34/36 |
+| [`isolation/graph/mlp_correction_medium_K4`](isolation/graph/mlp_correction_medium_K4/summary.md) | MLP correction | [128, 128, 128] | 5000 | 0.0003 | 0.863246 | +0.010853 | 33/36 |
+| [`isolation/graph/mlp_correction_medium_K8`](isolation/graph/mlp_correction_medium_K8/summary.md) | MLP correction | [128, 128, 128] | 5000 | 0.0003 | 0.861621 | +0.009228 | 32/36 |
+| [`isolation/graph/mlp_correction_medium_noPE`](isolation/graph/mlp_correction_medium_noPE/summary.md) | MLP correction | [128, 128, 128] | 5000 | 0.0003 | 0.861535 | +0.009141 | 29/36 |
+| [`isolation/graph/per_bin_correction_lr1e-2`](isolation/graph/per_bin_correction_lr1e-2/summary.md) | Per-bin correction |  | 5000 | 0.01 | 0.863867 | +0.011473 | 34/36 |
+| [`isolation/graph/per_bin_correction_lr1e-3`](isolation/graph/per_bin_correction_lr1e-3/summary.md) | Per-bin correction |  | 5000 | 0.001 | 0.860330 | +0.007937 | 28/36 |
+| [`isolation/local/mlp_correction_medium_K4`](isolation/local/mlp_correction_medium_K4/summary.md) | MLP correction local | [128, 128, 128] | 5000 | 0.0003 | 0.853478 | +0.001084 | 23/36 |
+| [`isolation/local/mlp_correction_medium_K8`](isolation/local/mlp_correction_medium_K8/summary.md) | MLP correction local | [128, 128, 128] | 5000 | 0.0003 | 0.855403 | +0.003009 | 26/36 |
+| [`isolation/local/mlp_correction_medium_noPE`](isolation/local/mlp_correction_medium_noPE/summary.md) | MLP correction local | [128, 128, 128] | 5000 | 0.0003 | 0.852660 | +0.000267 | 24/36 |
+| [`isolation/local/mlp_free_medium_K4`](isolation/local/mlp_free_medium_K4/summary.md) | MLP local | [128, 128, 128] | 5000 | 0.0003 | 0.849370 | -0.003023 | 19/36 |
+| [`isolation/local/per_bin_correction_lr1e-2`](isolation/local/per_bin_correction_lr1e-2/summary.md) | Per-bin correction local |  | 5000 | 0.01 | 0.855143 | +0.002750 | 24/36 |
+| [`isolation/local/per_bin_correction_lr1e-3`](isolation/local/per_bin_correction_lr1e-3/summary.md) | Per-bin correction local |  | 5000 | 0.001 | 0.855292 | +0.002899 | 24/36 |
+| [`isolation/local/per_bin_free_lr1e-2`](isolation/local/per_bin_free_lr1e-2/summary.md) | Per-bin local |  | 5000 | 0.01 | 0.850788 | -0.001606 | 18/36 |
+| [`isolation/local/per_bin_free_lr1e-3`](isolation/local/per_bin_free_lr1e-3/summary.md) | Per-bin local |  | 5000 | 0.001 | 0.851337 | -0.001056 | 21/36 |
 | [`joint_filters/separate_mlps/large_K4`](joint_filters/separate_mlps/large_K4/summary.md) | MLP + MLP local | [128, 128, 128, 128, 128] | 5000 | 0.0003 | 0.845024 | -0.007370 | 21/36 |
 | [`joint_filters/separate_mlps/large_K8`](joint_filters/separate_mlps/large_K8/summary.md) | MLP + MLP local | [128, 128, 128, 128, 128] | 5000 | 0.0003 | 0.852605 | +0.000212 | 23/36 |
 | [`joint_filters/separate_mlps/large_noPE`](joint_filters/separate_mlps/large_noPE/summary.md) | MLP + MLP local | [128, 128, 128, 128, 128] | 5000 | 0.0003 | 0.844232 | -0.008161 | 19/36 |
