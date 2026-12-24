@@ -123,7 +123,7 @@ local = "mlp"
 size = "large"
 harmonics = 4
 
-# Separate MLPs in the correction form. Review the isolation runs before launching these.
+# Separate MLPs in the correction form.
 
 [[runs]]
 id = "correction/medium_noPE"
