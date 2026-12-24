@@ -1,30 +1,41 @@
-# Run summary
+# analytical_baselines/per_bin/lr1e-3
 
-Run: `analytical_baselines/per_bin/lr1e-3`.
+Filter: Per-bin.
 
-LOOCV: 36 subjects; 5000 fixed epochs; seed 7.
-Model settings: `{"filters": {"graph": {"init": {"gain": 1.0, "shape": 2.0, "tau": 0.01}, "type": "per_bin"}, "local": {"type": "analytical"}}}`. Adam learning rate: 0.001.
+Leave-one-subject-out over 36 subjects. 5000 epochs, Adam learning rate 0.001, seed 7.
+
+Model settings: `{"filters": {"graph": {"init": {"gain": 1.0, "shape": 2.0, "tau": 0.01}, "type": "per_bin"}, "local": {"type": "analytical"}}}`.
 
 | Held-out measure | Value |
-|---|---:|
+| --- | --- |
 | Mean analytical r | 0.852393 |
-| Mean Per-bin r | 0.862250 |
-| Mean difference (Per-bin − analytical) | 0.009856 |
-| Median difference | 0.010977 |
+| Mean learned r | 0.862250 |
+| Mean gain | +0.009856 |
+| Median gain | +0.010977 |
 | Subjects improved | 31/36 |
+| Folds that end more than 1% above their lowest loss | 0/36 |
+| Mean training gain | +0.016457 |
 
-Each score is the mean spectral correlation over the subject's observed regions. The seven fitted SGM parameters stay fixed. This evaluates filter transfer conditional on those supplied fitted parameters.
+Each score is the mean spectral correlation over the subject's regions. The seven fitted SGM parameters come from the same MEG data and stay fixed. Scores describe spectral shape, not power.
 
-## Figures
+![held_out_scores](figures/summary/held_out_scores.png)
 
-- [Held-out scores](figures/summary/held_out_scores.png): A, paired scores; B, identity comparison with equal axes; C, subject differences.
-- [Training curves](figures/summary/training_curves.png): gray fold curves and black mean; loss is measured before each optimizer step.
-- [Across-subject spectra](figures/summary/spectra_across_subjects.png): normalize each regional spectrum, average regions within each subject, then show the mean ± one sample SD across subjects (equal subject weights).
-- [Regional spectra](figures/summary/spectra_by_region.png): each observed region separately, with mean ± one sample SD across subjects. Both summaries show MEG, analytical and held-out Per-bin shapes, not absolute power; bands describe subject variation, not confidence intervals.
-## Saved data
+Scores of each subject, and gains over the analytical model from smallest to largest.
 
-- [Subject scores](tables/subject_scores.csv)
-- [Region scores and model-node indices](tables/region_scores.csv)
-- [Training history](tables/training_history.csv)
-- [Complex filter values](tables/filter_values.csv)
-- [Configuration and original training-source hashes](config.json)
+![spectra_across_subjects](figures/summary/spectra_across_subjects.png)
+
+Regions are averaged within each subject; bands are one SD over subjects.
+
+![learned_filters](figures/summary/learned_filters.png)
+
+Filters used for the held-out subjects.
+
+![spectra_by_region](figures/summary/spectra_by_region.png)
+
+Share of 1 − r at each region and frequency, averaged over subjects.
+
+![training_curves](figures/summary/training_curves.png)
+
+Loss of each fold as a running median over 1% of the epochs, which hides brief spikes. Dots show the loss of the final weights.
+
+Tables: [subject_scores](tables/subject_scores.csv), [region_scores](tables/region_scores.csv), [training_history](tables/training_history.csv), [filter_values](tables/filter_values.csv). Settings and provenance: [config.json](config.json).

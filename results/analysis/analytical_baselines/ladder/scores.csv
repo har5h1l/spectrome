@@ -1,0 +1,9 @@
+row,label,run,mean_r,sd_r,mean_gain,median_gain,sd_gain,n_improved,n_subjects,training_gain,n_jump_folds,mean_gain_without_jump_folds,largest_loss_rise,graph_learned_energy_above_k8,graph_change_energy_above_k8,local_learned_energy_above_k8,local_change_energy_above_k8
+LR 0.001,Per-bin,analytical_baselines/per_bin/lr1e-3,0.86225,0.0385839,0.00985639,0.0109766,0.0116428,31,36,0.0164569,0,0.00985639,-2.28481e-08,0.384916,0.416658,,
+LR 0.001,Gamma (τ),analytical_baselines/gamma/shared_tau_lr1e-3,0.8404,0.0570957,-0.0119929,-0.000182724,0.0411236,17,36,-0.00716885,0,-0.0119929,0.00056556,0.00974082,0.00839792,,
+LR 0.001,"Gamma (τ, gain)",analytical_baselines/gamma/shared_tau_gain_lr1e-3,0.853501,0.0426842,0.0011077,0.00258897,0.017515,24,36,0.00193399,0,0.0011077,1.55431e-15,0.0076754,0.00554491,,
+LR 0.001,"Gamma (τ, gain, shape)",analytical_baselines/gamma/free_tau_gain_shape_lr1e-3,0.853437,0.0429714,0.00104371,0.002783,0.0179927,22,36,0.00196813,0,0.00104371,-1.53655e-13,0.00671813,0.00622264,,
+LR 0.01,Per-bin,analytical_baselines/per_bin/lr1e-2,0.865318,0.0378515,0.0129243,0.0144606,0.0145348,32,36,0.0208237,0,0.0129243,0.000970882,0.185513,0.188961,,
+LR 0.01,Gamma (τ),analytical_baselines/gamma/shared_tau_lr1e-2,0.847303,0.0486687,-0.00509067,-0.00147386,0.0232915,16,36,-0.00467756,0,-0.00509067,3.38541e-06,0.0119481,0.00949969,,
+LR 0.01,"Gamma (τ, gain)",analytical_baselines/gamma/shared_tau_gain_lr1e-2,0.853501,0.0426842,0.0011077,0.00258897,0.017515,24,36,0.00193399,0,0.0011077,1.55431e-15,0.0076754,0.00554491,,
+LR 0.01,"Gamma (τ, gain, shape)",analytical_baselines/gamma/free_tau_gain_shape_lr1e-2,0.853429,0.0429834,0.00103558,0.00277241,0.0180088,22,36,0.00196817,0,0.00103558,1.55431e-15,0.00668896,0.00624115,,

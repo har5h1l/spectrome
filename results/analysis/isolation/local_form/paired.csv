@@ -1,0 +1,7 @@
+row,difference,subjects,n,mean,median,sd,n_higher
+"Per-bin, LR 0.001",Correction − Free,all,36,0.003955,0.00166188,0.0167351,20
+"Per-bin, LR 0.001",Correction − Free,without jump folds,36,0.003955,0.00166188,0.0167351,20
+"Per-bin, LR 0.01",Correction − Free,all,36,0.00435523,0.00217617,0.0137402,22
+"Per-bin, LR 0.01",Correction − Free,without jump folds,31,0.00396777,0.00236821,0.0144792,17
+"MLP, K = 4",Correction − Free,all,36,0.00410707,0.0019158,0.0149252,21
+"MLP, K = 4",Correction − Free,without jump folds,19,0.00378353,0.000452593,0.0121529,10

@@ -1,0 +1,13 @@
+row,difference,subjects,n,mean,median,sd,n_higher
+K = 0,Medium − Small,all,36,0.00488758,0.00492849,0.00553918,31
+K = 0,Medium − Small,without jump folds,34,0.00519223,0.0053169,0.00550211,30
+K = 0,Medium − Large,all,36,0.000548193,-6.35403e-05,0.00311451,16
+K = 0,Medium − Large,without jump folds,31,0.0006125,-3.63875e-05,0.0031194,14
+K = 4,Medium − Small,all,36,0.000553667,0.00131951,0.00453224,24
+K = 4,Medium − Small,without jump folds,36,0.000553667,0.00131951,0.00453224,24
+K = 4,Medium − Large,all,36,-0.000153166,-4.26687e-05,0.00463015,18
+K = 4,Medium − Large,without jump folds,33,-0.000286382,-9.82525e-05,0.0046956,16
+K = 8,Medium − Small,all,36,0.000492515,0.00115582,0.00602212,28
+K = 8,Medium − Small,without jump folds,26,0.000191762,0.00129393,0.00683113,21
+K = 8,Medium − Large,all,36,0.00185832,0.000398586,0.0100775,21
+K = 8,Medium − Large,without jump folds,21,0.00245046,0.000540332,0.010431,14

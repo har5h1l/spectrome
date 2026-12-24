@@ -1,0 +1,13 @@
+row,difference,subjects,n,mean,median,sd,n_higher
+LR 0.001,Per-bin − Gamma (τ),all,36,0.0218493,0.00757921,0.037489,34
+LR 0.001,Per-bin − Gamma (τ),without jump folds,36,0.0218493,0.00757921,0.037489,34
+LR 0.001,"Per-bin − Gamma (τ, gain)",all,36,0.00874869,0.00697727,0.0106023,31
+LR 0.001,"Per-bin − Gamma (τ, gain)",without jump folds,36,0.00874869,0.00697727,0.0106023,31
+LR 0.001,"Per-bin − Gamma (τ, gain, shape)",all,36,0.00881269,0.00704242,0.0109884,32
+LR 0.001,"Per-bin − Gamma (τ, gain, shape)",without jump folds,36,0.00881269,0.00704242,0.0109884,32
+LR 0.01,Per-bin − Gamma (τ),all,36,0.018015,0.0147748,0.0175357,35
+LR 0.01,Per-bin − Gamma (τ),without jump folds,36,0.018015,0.0147748,0.0175357,35
+LR 0.01,"Per-bin − Gamma (τ, gain)",all,36,0.0118166,0.010883,0.0119014,33
+LR 0.01,"Per-bin − Gamma (τ, gain)",without jump folds,36,0.0118166,0.010883,0.0119014,33
+LR 0.01,"Per-bin − Gamma (τ, gain, shape)",all,36,0.0118887,0.0111811,0.0121274,33
+LR 0.01,"Per-bin − Gamma (τ, gain, shape)",without jump folds,36,0.0118887,0.0111811,0.0121274,33

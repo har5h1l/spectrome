@@ -18,16 +18,34 @@ provenance is available in each migrated `config.json`.
 
 Across the 36 subjects, the analytical mean held-out correlation is
 0.852393. Results are conditional on MEG-fitted subject parameters.
-[Band-error analysis](analysis/band_error/summary.md) compares saved
-predictions from both experiments. [Filter-shape analysis](analysis/filter_shape/summary.md)
-compares the graph responses and measures the per-bin energy above mode 8.
-The dated comparison snapshot and
-retrospective statistics retain the identifiers and hashes recorded when
-they were generated.
+Each experiment has a `ranking.csv` of all its runs and one folder per
+comparison under [`analysis/`](analysis/). A comparison folder holds a
+generated `report.md` with its tables and figures:
+
+| Comparison | Question |
+| --- | --- |
+| [`analytical_baselines/ladder`](analysis/analytical_baselines/ladder/report.md) | Does freeing the kernel's form help? |
+| [`graph_mlp/size`](analysis/graph_mlp/size/report.md) | Does a larger graph MLP help? |
+| [`graph_mlp/positional_encoding`](analysis/graph_mlp/positional_encoding/report.md) | Does positional encoding help? |
+| [`graph_mlp/tau_e`](analysis/graph_mlp/tau_e/report.md) | Does the subject's `tau_e` as an input help? |
+| [`isolation/graph_vs_local`](analysis/isolation/graph_vs_local/report.md) | Is correcting the graph filter better than correcting the local one? |
+| [`isolation/local_form`](analysis/isolation/local_form/report.md) | Is a local correction better than a free local filter? |
+| [`joint_filters/architecture`](analysis/joint_filters/architecture/report.md) | Do free joint MLPs beat a graph-only MLP? |
+| [`joint_filters/corrections`](analysis/joint_filters/corrections/report.md) | Does correcting both filters beat correcting one? |
+
+[Reference curves](analysis/reference_curves/report.md) score simple curves,
+such as the mean spectrum of the other subjects, on the same scale.
+
+Two older outputs are kept as they were generated, with the run names of that
+time: the [November snapshot](analysis/loocv-vs-analytical/snapshots/) and
+[`retrospective-statistics.json`](analysis/retrospective-statistics.json).
+
+The table below is generated. Rebuild it and every report with
+`python -m spectrome.learning.run <experiment> --report-only`.
 
 <!-- runs:start -->
 | Run | Filter | Layers | Epochs | LR | Mean r | Gain vs. analytical | Improved |
-| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| --- | --- | --- | --- | --- | --- | --- | --- |
 | [`analytical_baselines/gamma/free_tau_gain_shape_lr1e-2`](analytical_baselines/gamma/free_tau_gain_shape_lr1e-2/summary.md) | Gamma (τ, gain, shape) |  | 5000 | 0.01 | 0.853429 | +0.001036 | 22/36 |
 | [`analytical_baselines/gamma/free_tau_gain_shape_lr1e-3`](analytical_baselines/gamma/free_tau_gain_shape_lr1e-3/summary.md) | Gamma (τ, gain, shape) |  | 5000 | 0.001 | 0.853437 | +0.001044 | 22/36 |
 | [`analytical_baselines/gamma/shared_tau_gain_lr1e-2`](analytical_baselines/gamma/shared_tau_gain_lr1e-2/summary.md) | Gamma (τ, gain) |  | 5000 | 0.01 | 0.853501 | +0.001108 | 24/36 |
@@ -36,7 +54,7 @@ they were generated.
 | [`analytical_baselines/gamma/shared_tau_lr1e-3`](analytical_baselines/gamma/shared_tau_lr1e-3/summary.md) | Gamma (τ) |  | 5000 | 0.001 | 0.840400 | -0.011993 | 17/36 |
 | [`analytical_baselines/per_bin/lr1e-2`](analytical_baselines/per_bin/lr1e-2/summary.md) | Per-bin |  | 5000 | 0.01 | 0.865318 | +0.012924 | 32/36 |
 | [`analytical_baselines/per_bin/lr1e-3`](analytical_baselines/per_bin/lr1e-3/summary.md) | Per-bin |  | 5000 | 0.001 | 0.862250 | +0.009856 | 31/36 |
-| [`graph_mlp/nested_cv`](graph_mlp/nested_cv/summary.md) | MLP (selected) |  |  |  | 0.862390 | +0.009996 |  |
+| [`graph_mlp/nested_cv`](graph_mlp/nested_cv/summary.md) | MLP (selected) |  |  |  | 0.862390 | +0.009996 | 31/36 |
 | [`graph_mlp/positional_encoding/large_K4`](graph_mlp/positional_encoding/large_K4/summary.md) | MLP | [128, 128, 128, 128, 128] | 5000 | 0.0003 | 0.863047 | +0.010654 | 32/36 |
 | [`graph_mlp/positional_encoding/large_K8`](graph_mlp/positional_encoding/large_K8/summary.md) | MLP | [128, 128, 128, 128, 128] | 5000 | 0.0003 | 0.860938 | +0.008545 | 31/36 |
 | [`graph_mlp/positional_encoding/medium_K4`](graph_mlp/positional_encoding/medium_K4/summary.md) | MLP | [128, 128, 128] | 5000 | 0.0003 | 0.862894 | +0.010501 | 34/36 |

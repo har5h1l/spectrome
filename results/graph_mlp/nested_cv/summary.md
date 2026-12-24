@@ -1,21 +1,11 @@
-# Nested evaluation summary
+# graph_mlp/nested_cv
 
-Run: `graph_mlp/nested_cv`.
+Filter: nested CV, selected MLP.
 
-Outer evaluation: 36 subject predictions across 5 folds.
-Inner selection: 5 balanced subject folds per outer fold.
-Candidates are ranked by the pooled mean raw subject spectral correlation. Each subject has equal weight. The first declared candidate wins an exact tie.
+Nested cross-validation: 5 outer folds with 5 inner folds each. Inner validation scores choose the candidate; the outer subjects are predicted once, after refitting. Earlier runs on this cohort informed the candidate list, so the cohort is not untouched.
 
-| Outer measure | Value |
-|---|---:|
-| Mean analytical r | 0.852393 |
-| Mean selected MLP r | 0.862390 |
-| Mean raw-r difference | 0.009996 |
-
-## Selected configurations
-
-| Candidate | Outer subjects |
-|---|---:|
+| Candidate | Held-out subjects predicted with it |
+| --- | --- |
 | `graph_mlp/sweep/h32_tanh_e500_lr1e-3` | 0 |
 | `graph_mlp/sweep/h32x2_tanh_e500_lr1e-3` | 0 |
 | `graph_mlp/sweep/h128x5_tanh_e5000_lr1e-3` | 22 |
@@ -23,31 +13,37 @@ Candidates are ranked by the pooled mean raw subject spectral correlation. Each 
 | `graph_mlp/sweep/h32_tanh_e5000_lr3e-4` | 0 |
 | `graph_mlp/sweep/h32x2_tanh_e5000_lr3e-4` | 0 |
 
-Outer predictions are evaluated once after selection and fresh refitting. Inner scores are selection evidence; outer scores are evaluation evidence.
-The cohort has already informed prior model choices, and fitted SGM parameters come from MEG, so nested evaluation does not create an untouched cohort or establish structure-only prediction.
+Declared test, selected_mlp_vs_analytical: paired Fisher z, n = 36, t(35) = 4.1321, unadjusted p = 0.000213. Exploratory, because outer training sets overlap.
 
-Across-subject means weight subjects equally. Correlations describe spectral shape, not calibrated absolute power.
+| Held-out measure | Value |
+| --- | --- |
+| Mean analytical r | 0.852393 |
+| Mean learned r | 0.862390 |
+| Mean gain | +0.009996 |
+| Median gain | +0.012114 |
+| Subjects improved | 31/36 |
+| Folds that end more than 1% above their lowest loss | 1/5 |
 
-## Declared comparisons
+Each score is the mean spectral correlation over the subject's regions. The seven fitted SGM parameters come from the same MEG data and stay fixed. Scores describe spectral shape, not power.
 
-- `selected_mlp_vs_analytical`: n=36, t(35)=4.132120335677118, unadjusted p=0.000212665; exploratory because outer training sets overlap.
+![held_out_scores](figures/summary/held_out_scores.png)
 
-## Saved tables
+Scores of each subject, and gains over the analytical model from smallest to largest.
 
-- [Outer subject scores](tables/outer_subject_scores.csv)
-- [Candidate selection and inner means](tables/candidate_selection.csv)
-- [Inner subject scores](tables/inner_subject_scores.csv)
-- [Outer-refit training histories](tables/training_history.csv)
-- [Versioned result record](results.pt)
-- [Configuration and provenance](config.json)
+![spectra_across_subjects](figures/summary/spectra_across_subjects.png)
 
-## Figures
+Regions are averaged within each subject; bands are one SD over subjects.
 
-- [Outer-refit loss curves](figures/summary/training_curves.png): one curve per outer model; a mean is shown only when epoch grids match.
-- [Held-out scores](figures/summary/held_out_scores.png): paired scores and subject differences.
-- [Across-subject spectra](figures/summary/spectra_across_subjects.png): normalize each region, average regions within each subject, then show mean ± one sample SD across subjects. The bands describe subject variation, not confidence intervals.
-- [Regional spectra](figures/summary/spectra_by_region.png): the same summary for each region.
+![learned_filters](figures/summary/learned_filters.png)
 
-- [Recorded inner training losses](tables/inner_training_history.csv)
+Filters used for the held-out subjects.
 
-- [Dense MLP filter values](tables/dense_filter_values.csv)
+![spectra_by_region](figures/summary/spectra_by_region.png)
+
+Share of 1 − r at each region and frequency, averaged over subjects.
+
+![training_curves](figures/summary/training_curves.png)
+
+Loss of each fold as a running median over 1% of the epochs, which hides brief spikes. Dots show the loss of the final weights.
+
+Tables: [outer_subject_scores](tables/outer_subject_scores.csv), [candidate_selection](tables/candidate_selection.csv), [inner_subject_scores](tables/inner_subject_scores.csv), [training_history](tables/training_history.csv), [inner_training_history](tables/inner_training_history.csv), [dense_filter_values](tables/dense_filter_values.csv). Settings and provenance: [config.json](config.json).

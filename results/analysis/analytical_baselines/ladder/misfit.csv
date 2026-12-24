@@ -1,0 +1,57 @@
+row,label,run,band,n_bins,analytical_misfit,learned_misfit,change,change_sd,n_improved,n_subjects
+LR 0.001,Per-bin,analytical_baselines/per_bin/lr1e-3,delta,2,0.016967,0.0154026,-0.00156439,0.00249301,25,36
+LR 0.001,Per-bin,analytical_baselines/per_bin/lr1e-3,theta,4,0.0224043,0.0217294,-0.00067489,0.00450514,21,36
+LR 0.001,Per-bin,analytical_baselines/per_bin/lr1e-3,alpha,4,0.0267218,0.0249557,-0.0017661,0.00664331,26,36
+LR 0.001,Per-bin,analytical_baselines/per_bin/lr1e-3,beta,16,0.0560854,0.0525554,-0.00353001,0.00987246,29,36
+LR 0.001,Per-bin,analytical_baselines/per_bin/lr1e-3,gamma,14,0.0254281,0.0231071,-0.002321,0.0018254,34,36
+LR 0.001,Per-bin,analytical_baselines/per_bin/lr1e-3,above 25 Hz,19,0.0355241,0.0317198,-0.00380426,0.00311754,33,36
+LR 0.001,Per-bin,analytical_baselines/per_bin/lr1e-3,"above 25 Hz, no end bins",17,0.0259933,0.0235605,-0.00243284,0.00401831,29,36
+LR 0.001,Gamma (τ),analytical_baselines/gamma/shared_tau_lr1e-3,delta,2,0.016967,0.0163008,-0.000666199,0.00115983,25,36
+LR 0.001,Gamma (τ),analytical_baselines/gamma/shared_tau_lr1e-3,theta,4,0.0224043,0.0255262,0.00312186,0.00668355,10,36
+LR 0.001,Gamma (τ),analytical_baselines/gamma/shared_tau_lr1e-3,alpha,4,0.0267218,0.033662,0.0069402,0.0165874,18,36
+LR 0.001,Gamma (τ),analytical_baselines/gamma/shared_tau_lr1e-3,beta,16,0.0560854,0.0567943,0.000708833,0.0220832,30,36
+LR 0.001,Gamma (τ),analytical_baselines/gamma/shared_tau_lr1e-3,gamma,14,0.0254281,0.0273163,0.00188821,0.00446436,5,36
+LR 0.001,Gamma (τ),analytical_baselines/gamma/shared_tau_lr1e-3,above 25 Hz,19,0.0355241,0.0365877,0.00106361,0.00367817,11,36
+LR 0.001,Gamma (τ),analytical_baselines/gamma/shared_tau_lr1e-3,"above 25 Hz, no end bins",17,0.0259933,0.024935,-0.00105835,0.00199201,29,36
+LR 0.001,"Gamma (τ, gain)",analytical_baselines/gamma/shared_tau_gain_lr1e-3,delta,2,0.016967,0.0160688,-0.000898202,0.00337674,24,36
+LR 0.001,"Gamma (τ, gain)",analytical_baselines/gamma/shared_tau_gain_lr1e-3,theta,4,0.0224043,0.0243022,0.00189794,0.00560735,12,36
+LR 0.001,"Gamma (τ, gain)",analytical_baselines/gamma/shared_tau_gain_lr1e-3,alpha,4,0.0267218,0.0253992,-0.00132259,0.00822334,27,36
+LR 0.001,"Gamma (τ, gain)",analytical_baselines/gamma/shared_tau_gain_lr1e-3,beta,16,0.0560854,0.0546347,-0.00145072,0.00978936,25,36
+LR 0.001,"Gamma (τ, gain)",analytical_baselines/gamma/shared_tau_gain_lr1e-3,gamma,14,0.0254281,0.026094,0.000665875,0.00162375,8,36
+LR 0.001,"Gamma (τ, gain)",analytical_baselines/gamma/shared_tau_gain_lr1e-3,above 25 Hz,19,0.0355241,0.0361181,0.000594007,0.0017023,12,36
+LR 0.001,"Gamma (τ, gain)",analytical_baselines/gamma/shared_tau_gain_lr1e-3,"above 25 Hz, no end bins",17,0.0259933,0.0258574,-0.000135955,0.00234256,25,36
+LR 0.001,"Gamma (τ, gain, shape)",analytical_baselines/gamma/free_tau_gain_shape_lr1e-3,delta,2,0.016967,0.0162013,-0.000765678,0.00363908,24,36
+LR 0.001,"Gamma (τ, gain, shape)",analytical_baselines/gamma/free_tau_gain_shape_lr1e-3,theta,4,0.0224043,0.0241231,0.00171885,0.00553544,13,36
+LR 0.001,"Gamma (τ, gain, shape)",analytical_baselines/gamma/free_tau_gain_shape_lr1e-3,alpha,4,0.0267218,0.0254751,-0.00124671,0.00832421,27,36
+LR 0.001,"Gamma (τ, gain, shape)",analytical_baselines/gamma/free_tau_gain_shape_lr1e-3,beta,16,0.0560854,0.0546457,-0.00143974,0.00993843,25,36
+LR 0.001,"Gamma (τ, gain, shape)",analytical_baselines/gamma/free_tau_gain_shape_lr1e-3,gamma,14,0.0254281,0.0261177,0.000689576,0.00165909,8,36
+LR 0.001,"Gamma (τ, gain, shape)",analytical_baselines/gamma/free_tau_gain_shape_lr1e-3,above 25 Hz,19,0.0355241,0.03611,0.000585971,0.00174378,10,36
+LR 0.001,"Gamma (τ, gain, shape)",analytical_baselines/gamma/free_tau_gain_shape_lr1e-3,"above 25 Hz, no end bins",17,0.0259933,0.025823,-0.000170341,0.00230244,24,36
+LR 0.01,Per-bin,analytical_baselines/per_bin/lr1e-2,delta,2,0.016967,0.015163,-0.00180396,0.00254134,27,36
+LR 0.01,Per-bin,analytical_baselines/per_bin/lr1e-2,theta,4,0.0224043,0.0211207,-0.00128362,0.00466002,24,36
+LR 0.01,Per-bin,analytical_baselines/per_bin/lr1e-2,alpha,4,0.0267218,0.0243904,-0.00233133,0.00681639,27,36
+LR 0.01,Per-bin,analytical_baselines/per_bin/lr1e-2,beta,16,0.0560854,0.0520439,-0.00404155,0.0123099,29,36
+LR 0.01,Per-bin,analytical_baselines/per_bin/lr1e-2,gamma,14,0.0254281,0.0219643,-0.00346385,0.00226896,33,36
+LR 0.01,Per-bin,analytical_baselines/per_bin/lr1e-2,above 25 Hz,19,0.0355241,0.0302268,-0.00529727,0.00369226,35,36
+LR 0.01,Per-bin,analytical_baselines/per_bin/lr1e-2,"above 25 Hz, no end bins",17,0.0259933,0.0229981,-0.00299519,0.00428261,29,36
+LR 0.01,Gamma (τ),analytical_baselines/gamma/shared_tau_lr1e-2,delta,2,0.016967,0.0161443,-0.00082272,0.0011746,27,36
+LR 0.01,Gamma (τ),analytical_baselines/gamma/shared_tau_lr1e-2,theta,4,0.0224043,0.0258405,0.00343623,0.00687309,10,36
+LR 0.01,Gamma (τ),analytical_baselines/gamma/shared_tau_lr1e-2,alpha,4,0.0267218,0.0302614,0.00353963,0.0113959,18,36
+LR 0.01,Gamma (τ),analytical_baselines/gamma/shared_tau_lr1e-2,beta,16,0.0560854,0.0531096,-0.00297583,0.0120607,29,36
+LR 0.01,Gamma (τ),analytical_baselines/gamma/shared_tau_lr1e-2,gamma,14,0.0254281,0.0273415,0.00191336,0.003155,6,36
+LR 0.01,Gamma (τ),analytical_baselines/gamma/shared_tau_lr1e-2,above 25 Hz,19,0.0355241,0.0364924,0.0009683,0.0026202,12,36
+LR 0.01,Gamma (τ),analytical_baselines/gamma/shared_tau_lr1e-2,"above 25 Hz, no end bins",17,0.0259933,0.0246449,-0.00134836,0.00168098,29,36
+LR 0.01,"Gamma (τ, gain)",analytical_baselines/gamma/shared_tau_gain_lr1e-2,delta,2,0.016967,0.0160688,-0.000898202,0.00337674,24,36
+LR 0.01,"Gamma (τ, gain)",analytical_baselines/gamma/shared_tau_gain_lr1e-2,theta,4,0.0224043,0.0243022,0.00189794,0.00560735,12,36
+LR 0.01,"Gamma (τ, gain)",analytical_baselines/gamma/shared_tau_gain_lr1e-2,alpha,4,0.0267218,0.0253992,-0.00132259,0.00822334,27,36
+LR 0.01,"Gamma (τ, gain)",analytical_baselines/gamma/shared_tau_gain_lr1e-2,beta,16,0.0560854,0.0546347,-0.00145072,0.00978936,25,36
+LR 0.01,"Gamma (τ, gain)",analytical_baselines/gamma/shared_tau_gain_lr1e-2,gamma,14,0.0254281,0.026094,0.000665875,0.00162375,8,36
+LR 0.01,"Gamma (τ, gain)",analytical_baselines/gamma/shared_tau_gain_lr1e-2,above 25 Hz,19,0.0355241,0.0361181,0.000594007,0.0017023,12,36
+LR 0.01,"Gamma (τ, gain)",analytical_baselines/gamma/shared_tau_gain_lr1e-2,"above 25 Hz, no end bins",17,0.0259933,0.0258574,-0.000135955,0.00234256,25,36
+LR 0.01,"Gamma (τ, gain, shape)",analytical_baselines/gamma/free_tau_gain_shape_lr1e-2,delta,2,0.016967,0.01621,-0.000757013,0.00365134,24,36
+LR 0.01,"Gamma (τ, gain, shape)",analytical_baselines/gamma/free_tau_gain_shape_lr1e-2,theta,4,0.0224043,0.0241182,0.00171393,0.0055333,13,36
+LR 0.01,"Gamma (τ, gain, shape)",analytical_baselines/gamma/free_tau_gain_shape_lr1e-2,alpha,4,0.0267218,0.0254765,-0.00124525,0.00832866,27,36
+LR 0.01,"Gamma (τ, gain, shape)",analytical_baselines/gamma/free_tau_gain_shape_lr1e-2,beta,16,0.0560854,0.0546483,-0.00143716,0.00994593,25,36
+LR 0.01,"Gamma (τ, gain, shape)",analytical_baselines/gamma/free_tau_gain_shape_lr1e-2,gamma,14,0.0254281,0.026118,0.000689924,0.00166023,8,36
+LR 0.01,"Gamma (τ, gain, shape)",analytical_baselines/gamma/free_tau_gain_shape_lr1e-2,above 25 Hz,19,0.0355241,0.0361106,0.000586483,0.00174527,10,36
+LR 0.01,"Gamma (τ, gain, shape)",analytical_baselines/gamma/free_tau_gain_shape_lr1e-2,"above 25 Hz, no end bins",17,0.0259933,0.0258234,-0.000169879,0.00230271,24,36

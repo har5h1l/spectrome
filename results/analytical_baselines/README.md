@@ -7,5 +7,6 @@ the 40 measured frequencies. Each setting uses both learning rates over
 36 LOOCV folds.
 
 The best per-bin result reached mean correlation 0.8653, compared with
-0.8524 for the analytical baseline. See the [run index](../runs.csv) and
-[band-error analysis](../analysis/band_error/summary.md).
+0.8524 for the analytical baseline. The
+[ladder report](../analysis/analytical_baselines/ladder/report.md) compares all
+eight runs by score, frequency band and filter shape.

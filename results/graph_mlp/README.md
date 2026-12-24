@@ -11,6 +11,10 @@ is analytical in the sweep, τe-conditioned runs and nested evaluation. See the
   The best saved score was 0.867290.
 - The [nested evaluation](nested_cv/summary.md) uses five outer folds and
   five inner folds with six candidate settings. Its mean outer score was 0.8624.
+- The six positional-encoding runs use K = 4 and K = 8 at each of three sizes.
+  The sweep supplies their matched frequency-only references (K = 0).
 
-The [PE catalog](../../configs/graph_mlp.toml) declares K8 and K4 for each of
-the three sizes. The sweeps supply their matched frequency-only references.
+Reports: [size](../analysis/graph_mlp/size/report.md),
+[positional encoding](../analysis/graph_mlp/positional_encoding/report.md) and
+[τe input](../analysis/graph_mlp/tau_e/report.md). The
+[catalog](../../configs/graph_mlp.toml) declares every run.

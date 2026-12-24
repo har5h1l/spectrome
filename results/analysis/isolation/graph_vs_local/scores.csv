@@ -1,0 +1,11 @@
+row,label,run,mean_r,sd_r,mean_gain,median_gain,sd_gain,n_improved,n_subjects,training_gain,n_jump_folds,mean_gain_without_jump_folds,largest_loss_rise,graph_learned_energy_above_k8,graph_change_energy_above_k8,local_learned_energy_above_k8,local_change_energy_above_k8
+"MLP, K = 0",Graph,isolation/graph/mlp_correction_medium_noPE,0.861535,0.0355876,0.0091413,0.00900478,0.00910415,29,36,0.0104485,0,0.0091413,0.0090107,0.00291347,0.00328878,,
+"MLP, K = 0",Local,isolation/local/mlp_correction_medium_noPE,0.85266,0.0406142,0.000266999,0.00344215,0.0139459,24,36,0.00629507,4,0.00166418,0.0769243,,,0.0234499,0.0989197
+"MLP, K = 4",Graph,isolation/graph/mlp_correction_medium_K4,0.863246,0.0343416,0.010853,0.0106091,0.00832846,33,36,0.0129149,3,0.00998823,0.0312612,0.0167583,0.0236584,,
+"MLP, K = 4",Local,isolation/local/mlp_correction_medium_K4,0.853478,0.0425492,0.00108413,0.00427092,0.0161501,23,36,0.00681099,8,0.00320765,0.0970229,,,0.0819397,0.21971
+"MLP, K = 8",Graph,isolation/graph/mlp_correction_medium_K8,0.861621,0.0349152,0.00922784,0.00802014,0.00981015,32,36,0.0127277,6,0.00971,0.107531,0.0860649,0.116732,,
+"MLP, K = 8",Local,isolation/local/mlp_correction_medium_K8,0.855403,0.0402411,0.00300943,0.00593166,0.0120946,26,36,0.00807529,5,0.00304527,0.0559115,,,0.161202,0.374241
+"Per-bin, LR 0.001",Graph,isolation/graph/per_bin_correction_lr1e-3,0.86033,0.0377173,0.00793658,0.00807172,0.0129008,28,36,0.0139136,0,0.00793658,9.8159e-05,0.453025,0.598428,,
+"Per-bin, LR 0.001",Local,isolation/local/per_bin_correction_lr1e-3,0.855292,0.0409195,0.00289878,0.0048121,0.0131508,24,36,0.00956554,0,0.00289878,1.03466e-05,,,0.248741,0.492101
+"Per-bin, LR 0.01",Graph,isolation/graph/per_bin_correction_lr1e-2,0.863867,0.0376643,0.0114734,0.0115691,0.0135326,34,36,0.0191829,0,0.0114734,0.000257048,0.445121,0.476262,,
+"Per-bin, LR 0.01",Local,isolation/local/per_bin_correction_lr1e-2,0.855143,0.0411678,0.00274957,0.00509351,0.0132686,24,36,0.00956292,0,0.00274957,6.39177e-05,,,0.250745,0.492563

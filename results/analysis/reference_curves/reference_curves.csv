@@ -1,0 +1,8 @@
+curve,mean_r,misfit_above_25hz,n_better_than_analytical,n_subjects,regional_pattern_r
+Analytical,0.852393,0.0355241,0,36,0.0117412
+Learned,0.863867,0.032955,34,36,0.00937734
+"Analytical, regions averaged",0.888659,0.0317344,36,36,
+"Learned, regions averaged",0.896226,0.0296233,35,36,
+Mean of the other subjects,0.887918,0.0242025,31,36,
+"Mean of the other subjects, per region",0.895387,0.0228214,31,36,0.316776
+Subject's own mean (in-sample),0.92587,0.0177818,36,36,

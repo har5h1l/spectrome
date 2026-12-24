@@ -1,0 +1,7 @@
+row,label,run,mean_r,sd_r,mean_gain,median_gain,sd_gain,n_improved,n_subjects,training_gain,n_jump_folds,mean_gain_without_jump_folds,largest_loss_rise,graph_learned_energy_above_k8,graph_change_energy_above_k8,local_learned_energy_above_k8,local_change_energy_above_k8
+"Per-bin, LR 0.001",Correction,isolation/local/per_bin_correction_lr1e-3,0.855292,0.0409195,0.00289878,0.0048121,0.0131508,24,36,0.00956554,0,0.00289878,1.03466e-05,,,0.248741,0.492101
+"Per-bin, LR 0.001",Free,isolation/local/per_bin_free_lr1e-3,0.851337,0.0445588,-0.00105622,0.00241373,0.0189849,21,36,0.00793407,0,-0.00105622,0.000109064,,,0.294165,0.380604
+"Per-bin, LR 0.01",Correction,isolation/local/per_bin_correction_lr1e-2,0.855143,0.0411678,0.00274957,0.00509351,0.0132686,24,36,0.00956292,0,0.00274957,6.39177e-05,,,0.250745,0.492563
+"Per-bin, LR 0.01",Free,isolation/local/per_bin_free_lr1e-2,0.850788,0.0448654,-0.00160566,0.000127789,0.0161888,18,36,0.00837036,5,-0.00181235,0.0236108,,,0.367223,0.425088
+"MLP, K = 4",Correction,isolation/local/mlp_correction_medium_K4,0.853478,0.0425492,0.00108413,0.00427092,0.0161501,23,36,0.00681099,8,0.00320765,0.0970229,,,0.0819397,0.21971
+"MLP, K = 4",Free,isolation/local/mlp_free_medium_K4,0.84937,0.0470093,-0.00302294,0.000365225,0.0185522,19,36,0.00363379,9,-0.0015165,0.120491,,,0.0688497,0.0829052

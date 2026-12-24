@@ -1,0 +1,13 @@
+row,difference,subjects,n,mean,median,sd,n_higher
+K = 0,Joint − Graph only,all,36,-0.00138591,0.000163199,0.00761482,19
+K = 0,Joint − Graph only,without jump folds,32,-0.000646929,0.00035865,0.00717521,18
+K = 0,Joint − Local only,all,36,0.00748839,0.00465625,0.0106504,27
+K = 0,Joint − Local only,without jump folds,30,0.00586965,0.00425535,0.00833658,23
+K = 4,Joint − Graph only,all,36,-0.00183751,4.15549e-05,0.00965092,18
+K = 4,Joint − Graph only,without jump folds,25,-0.000912652,0.000122845,0.00742244,13
+K = 4,Joint − Local only,all,36,0.00793134,0.00592252,0.0117257,27
+K = 4,Joint − Local only,without jump folds,22,0.00727857,0.00579507,0.00944723,18
+K = 8,Joint − Graph only,all,36,-0.00260396,0.000184622,0.0103494,20
+K = 8,Joint − Graph only,without jump folds,16,-0.00188374,0.000527561,0.00975814,10
+K = 8,Joint − Local only,all,36,0.00361444,0.00502759,0.0106923,28
+K = 8,Joint − Local only,without jump folds,18,0.00218907,0.00502759,0.0109836,15

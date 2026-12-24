@@ -1,0 +1,17 @@
+row,difference,subjects,n,mean,median,sd,n_higher
+1 × 32,With τe input − Frequency only,all,36,0.00303924,0.000264174,0.0130829,21
+1 × 32,With τe input − Frequency only,without jump folds,36,0.00303924,0.000264174,0.0130829,21
+2 × 32,With τe input − Frequency only,all,36,0.00325573,-0.000656542,0.0135124,15
+2 × 32,With τe input − Frequency only,without jump folds,36,0.00325573,-0.000656542,0.0135124,15
+3 × 128,With τe input − Frequency only,all,36,0.00366948,-0.000417783,0.015442,16
+3 × 128,With τe input − Frequency only,without jump folds,32,0.00331616,-0.000417783,0.0152123,14
+5 × 64,With τe input − Frequency only,all,36,0.00486185,0.00176357,0.0147421,25
+5 × 64,With τe input − Frequency only,without jump folds,31,0.00252881,0.00137793,0.00651284,21
+5 × 128,With τe input − Frequency only,all,36,0.00496768,0.00147001,0.0153269,20
+5 × 128,With τe input − Frequency only,without jump folds,30,0.00621677,0.00203793,0.0161926,17
+"5 × 128, LR 0.001",With τe input − Frequency only,all,36,0.00417856,0.00137638,0.0128878,24
+"5 × 128, LR 0.001",With τe input − Frequency only,without jump folds,18,0.000700353,0.0011388,0.0108213,13
+5 × 256,With τe input − Frequency only,all,36,0.00495226,0.000989501,0.0173512,21
+5 × 256,With τe input − Frequency only,without jump folds,23,0.00169342,0.00112664,0.0081842,14
+7 × 128,With τe input − Frequency only,all,36,0.00732729,0.00212924,0.0162877,26
+7 × 128,With τe input − Frequency only,without jump folds,20,0.00222919,0.00119617,0.0067754,13

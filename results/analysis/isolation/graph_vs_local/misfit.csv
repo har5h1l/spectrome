@@ -1,0 +1,71 @@
+row,label,run,band,n_bins,analytical_misfit,learned_misfit,change,change_sd,n_improved,n_subjects
+"MLP, K = 0",Graph,isolation/graph/mlp_correction_medium_noPE,delta,2,0.016967,0.0160007,-0.000966229,0.0030651,23,36
+"MLP, K = 0",Graph,isolation/graph/mlp_correction_medium_noPE,theta,4,0.0224043,0.0214024,-0.00100192,0.00350996,19,36
+"MLP, K = 0",Graph,isolation/graph/mlp_correction_medium_noPE,alpha,4,0.0267218,0.0236442,-0.00307758,0.00269186,33,36
+"MLP, K = 0",Graph,isolation/graph/mlp_correction_medium_noPE,beta,16,0.0560854,0.0514538,-0.00463163,0.0046988,32,36
+"MLP, K = 0",Graph,isolation/graph/mlp_correction_medium_noPE,gamma,14,0.0254281,0.0259642,0.00053606,0.000846732,5,36
+"MLP, K = 0",Graph,isolation/graph/mlp_correction_medium_noPE,above 25 Hz,19,0.0355241,0.0358099,0.000285811,0.00173202,11,36
+"MLP, K = 0",Graph,isolation/graph/mlp_correction_medium_noPE,"above 25 Hz, no end bins",17,0.0259933,0.0255661,-0.000427238,0.00141492,24,36
+"MLP, K = 0",Local,isolation/local/mlp_correction_medium_noPE,delta,2,0.016967,0.0165782,-0.000388815,0.00311657,22,36
+"MLP, K = 0",Local,isolation/local/mlp_correction_medium_noPE,theta,4,0.0224043,0.0225082,0.000103886,0.00357904,19,36
+"MLP, K = 0",Local,isolation/local/mlp_correction_medium_noPE,alpha,4,0.0267218,0.026812,9.01949e-05,0.00365445,23,36
+"MLP, K = 0",Local,isolation/local/mlp_correction_medium_noPE,beta,16,0.0560854,0.0555498,-0.000535686,0.00836785,23,36
+"MLP, K = 0",Local,isolation/local/mlp_correction_medium_noPE,gamma,14,0.0254281,0.0258915,0.000463421,0.00324858,15,36
+"MLP, K = 0",Local,isolation/local/mlp_correction_medium_noPE,above 25 Hz,19,0.0355241,0.036029,0.000504933,0.00390417,18,36
+"MLP, K = 0",Local,isolation/local/mlp_correction_medium_noPE,"above 25 Hz, no end bins",17,0.0259933,0.0260934,0.000100127,0.00229905,22,36
+"MLP, K = 4",Graph,isolation/graph/mlp_correction_medium_K4,delta,2,0.016967,0.0158565,-0.00111046,0.00297924,25,36
+"MLP, K = 4",Graph,isolation/graph/mlp_correction_medium_K4,theta,4,0.0224043,0.0212769,-0.00112739,0.0033469,22,36
+"MLP, K = 4",Graph,isolation/graph/mlp_correction_medium_K4,alpha,4,0.0267218,0.0236599,-0.00306188,0.00314604,29,36
+"MLP, K = 4",Graph,isolation/graph/mlp_correction_medium_K4,beta,16,0.0560854,0.0500605,-0.00602496,0.005193,35,36
+"MLP, K = 4",Graph,isolation/graph/mlp_correction_medium_K4,gamma,14,0.0254281,0.0258998,0.000471723,0.000803831,10,36
+"MLP, K = 4",Graph,isolation/graph/mlp_correction_medium_K4,above 25 Hz,19,0.0355241,0.0348833,-0.000640791,0.00129258,27,36
+"MLP, K = 4",Graph,isolation/graph/mlp_correction_medium_K4,"above 25 Hz, no end bins",17,0.0259933,0.0248358,-0.00115754,0.0015068,31,36
+"MLP, K = 4",Local,isolation/local/mlp_correction_medium_K4,delta,2,0.016967,0.0167572,-0.000209814,0.00323505,22,36
+"MLP, K = 4",Local,isolation/local/mlp_correction_medium_K4,theta,4,0.0224043,0.0227207,0.00031644,0.00381049,24,36
+"MLP, K = 4",Local,isolation/local/mlp_correction_medium_K4,alpha,4,0.0267218,0.0262308,-0.000491018,0.00287941,25,36
+"MLP, K = 4",Local,isolation/local/mlp_correction_medium_K4,beta,16,0.0560854,0.0551249,-0.000960535,0.0103108,24,36
+"MLP, K = 4",Local,isolation/local/mlp_correction_medium_K4,gamma,14,0.0254281,0.0256889,0.000260796,0.00394713,21,36
+"MLP, K = 4",Local,isolation/local/mlp_correction_medium_K4,above 25 Hz,19,0.0355241,0.0365261,0.00100204,0.00580264,18,36
+"MLP, K = 4",Local,isolation/local/mlp_correction_medium_K4,"above 25 Hz, no end bins",17,0.0259933,0.0267303,0.000737021,0.00402179,19,36
+"MLP, K = 8",Graph,isolation/graph/mlp_correction_medium_K8,delta,2,0.016967,0.016015,-0.000952013,0.00337334,27,36
+"MLP, K = 8",Graph,isolation/graph/mlp_correction_medium_K8,theta,4,0.0224043,0.0215784,-0.000825862,0.00434799,21,36
+"MLP, K = 8",Graph,isolation/graph/mlp_correction_medium_K8,alpha,4,0.0267218,0.0241904,-0.00253138,0.00314289,29,36
+"MLP, K = 8",Graph,isolation/graph/mlp_correction_medium_K8,beta,16,0.0560854,0.0506197,-0.00546578,0.00514649,33,36
+"MLP, K = 8",Graph,isolation/graph/mlp_correction_medium_K8,gamma,14,0.0254281,0.0259753,0.000547192,0.000998264,10,36
+"MLP, K = 8",Graph,isolation/graph/mlp_correction_medium_K8,above 25 Hz,19,0.0355241,0.0351565,-0.000367584,0.00192962,25,36
+"MLP, K = 8",Graph,isolation/graph/mlp_correction_medium_K8,"above 25 Hz, no end bins",17,0.0259933,0.0253417,-0.000651632,0.00230784,27,36
+"MLP, K = 8",Local,isolation/local/mlp_correction_medium_K8,delta,2,0.016967,0.0165661,-0.000400827,0.00317961,21,36
+"MLP, K = 8",Local,isolation/local/mlp_correction_medium_K8,theta,4,0.0224043,0.0227937,0.000389439,0.00349495,21,36
+"MLP, K = 8",Local,isolation/local/mlp_correction_medium_K8,alpha,4,0.0267218,0.0259669,-0.000754842,0.00255576,24,36
+"MLP, K = 8",Local,isolation/local/mlp_correction_medium_K8,beta,16,0.0560854,0.0535524,-0.00253302,0.00548387,27,36
+"MLP, K = 8",Local,isolation/local/mlp_correction_medium_K8,gamma,14,0.0254281,0.0257179,0.000289812,0.00412139,26,36
+"MLP, K = 8",Local,isolation/local/mlp_correction_medium_K8,above 25 Hz,19,0.0355241,0.0360034,0.000479277,0.00526752,23,36
+"MLP, K = 8",Local,isolation/local/mlp_correction_medium_K8,"above 25 Hz, no end bins",17,0.0259933,0.0261232,0.000129903,0.00308518,19,36
+"Per-bin, LR 0.001",Graph,isolation/graph/per_bin_correction_lr1e-3,delta,2,0.016967,0.0158284,-0.00113858,0.00275054,23,36
+"Per-bin, LR 0.001",Graph,isolation/graph/per_bin_correction_lr1e-3,theta,4,0.0224043,0.0220862,-0.000318125,0.00371038,21,36
+"Per-bin, LR 0.001",Graph,isolation/graph/per_bin_correction_lr1e-3,alpha,4,0.0267218,0.0236387,-0.0030831,0.00388727,30,36
+"Per-bin, LR 0.001",Graph,isolation/graph/per_bin_correction_lr1e-3,beta,16,0.0560854,0.0534981,-0.00258732,0.00964723,32,36
+"Per-bin, LR 0.001",Graph,isolation/graph/per_bin_correction_lr1e-3,gamma,14,0.0254281,0.0246187,-0.000809454,0.00159259,30,36
+"Per-bin, LR 0.001",Graph,isolation/graph/per_bin_correction_lr1e-3,above 25 Hz,19,0.0355241,0.0339934,-0.00153071,0.00306671,31,36
+"Per-bin, LR 0.001",Graph,isolation/graph/per_bin_correction_lr1e-3,"above 25 Hz, no end bins",17,0.0259933,0.0247273,-0.00126602,0.0029383,31,36
+"Per-bin, LR 0.001",Local,isolation/local/per_bin_correction_lr1e-3,delta,2,0.016967,0.0166766,-0.000290342,0.00298244,23,36
+"Per-bin, LR 0.001",Local,isolation/local/per_bin_correction_lr1e-3,theta,4,0.0224043,0.0225777,0.000173387,0.00332056,20,36
+"Per-bin, LR 0.001",Local,isolation/local/per_bin_correction_lr1e-3,alpha,4,0.0267218,0.0263712,-0.000350599,0.00314142,22,36
+"Per-bin, LR 0.001",Local,isolation/local/per_bin_correction_lr1e-3,beta,16,0.0560854,0.0537555,-0.00232993,0.00652966,24,36
+"Per-bin, LR 0.001",Local,isolation/local/per_bin_correction_lr1e-3,gamma,14,0.0254281,0.0253268,-0.000101299,0.00363036,25,36
+"Per-bin, LR 0.001",Local,isolation/local/per_bin_correction_lr1e-3,above 25 Hz,19,0.0355241,0.0353752,-0.000148909,0.00499809,25,36
+"Per-bin, LR 0.001",Local,isolation/local/per_bin_correction_lr1e-3,"above 25 Hz, no end bins",17,0.0259933,0.025722,-0.000271262,0.00336791,26,36
+"Per-bin, LR 0.01",Graph,isolation/graph/per_bin_correction_lr1e-2,delta,2,0.016967,0.015605,-0.00136201,0.00286505,27,36
+"Per-bin, LR 0.01",Graph,isolation/graph/per_bin_correction_lr1e-2,theta,4,0.0224043,0.021586,-0.00081834,0.00361922,20,36
+"Per-bin, LR 0.01",Graph,isolation/graph/per_bin_correction_lr1e-2,alpha,4,0.0267218,0.0235271,-0.00319465,0.0040494,30,36
+"Per-bin, LR 0.01",Graph,isolation/graph/per_bin_correction_lr1e-2,beta,16,0.0560854,0.0513923,-0.00469312,0.00694275,31,36
+"Per-bin, LR 0.01",Graph,isolation/graph/per_bin_correction_lr1e-2,gamma,14,0.0254281,0.0240229,-0.00140525,0.00317096,31,36
+"Per-bin, LR 0.01",Graph,isolation/graph/per_bin_correction_lr1e-2,above 25 Hz,19,0.0355241,0.032955,-0.00256905,0.00369276,32,36
+"Per-bin, LR 0.01",Graph,isolation/graph/per_bin_correction_lr1e-2,"above 25 Hz, no end bins",17,0.0259933,0.0249613,-0.00103201,0.00403796,29,36
+"Per-bin, LR 0.01",Local,isolation/local/per_bin_correction_lr1e-2,delta,2,0.016967,0.0166863,-0.000280638,0.00295673,23,36
+"Per-bin, LR 0.01",Local,isolation/local/per_bin_correction_lr1e-2,theta,4,0.0224043,0.0227467,0.000342437,0.0034165,20,36
+"Per-bin, LR 0.01",Local,isolation/local/per_bin_correction_lr1e-2,alpha,4,0.0267218,0.0262729,-0.000448857,0.00330775,23,36
+"Per-bin, LR 0.01",Local,isolation/local/per_bin_correction_lr1e-2,beta,16,0.0560854,0.0538216,-0.00226383,0.00660093,25,36
+"Per-bin, LR 0.01",Local,isolation/local/per_bin_correction_lr1e-2,gamma,14,0.0254281,0.0253294,-9.86844e-05,0.00368049,26,36
+"Per-bin, LR 0.01",Local,isolation/local/per_bin_correction_lr1e-2,above 25 Hz,19,0.0355241,0.0354427,-8.13424e-05,0.005226,25,36
+"Per-bin, LR 0.01",Local,isolation/local/per_bin_correction_lr1e-2,"above 25 Hz, no end bins",17,0.0259933,0.0257831,-0.000210212,0.00356918,27,36

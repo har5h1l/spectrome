@@ -25,36 +25,26 @@ matched reference for `local/`.
 
 ## Results
 
-The analytical model has mean held-out correlation r = 0.852393. **Gain** is a
-run's mean r minus that value. **Training gain** is the same difference on the
-35 training subjects, averaged over folds. **Jump folds** end with a training
-loss more than 1% above the lowest loss of that fold (see below).
-
-| Matched correction | Local gain | Graph gain | Graph − local | Graph higher | Jump folds (local, graph) | Graph − local without jump folds |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| MLP, no PE | +0.0003 | +0.0091 | +0.0089 | 30/36 | 4, 0 | +0.0071 (32 subjects) |
-| MLP, K = 4 | +0.0011 | +0.0109 | +0.0098 | 30/36 | 8, 3 | +0.0084 (25) |
-| MLP, K = 8 | +0.0030 | +0.0092 | +0.0062 | 29/36 | 5, 6 | +0.0072 (26) |
-| Per-bin, LR 0.001 | +0.0029 | +0.0079 | +0.0050 | 29/36 | 0, 0 | +0.0050 (36) |
-| Per-bin, LR 0.01 | +0.0028 | +0.0115 | +0.0087 | 30/36 | 0, 0 | +0.0087 (36) |
-
-| Free local filter | Gain | Training gain | Improved | Jump folds |
-| --- | ---: | ---: | ---: | ---: |
-| Per-bin, LR 0.001 | −0.0011 | +0.0079 | 21/36 | 0 |
-| Per-bin, LR 0.01 | −0.0016 | +0.0084 | 18/36 | 5 |
-| MLP, K = 4 | −0.0030 | +0.0036 | 19/36 | 9 |
+All scores are in two generated reports:
+[graph against local correction](../analysis/isolation/graph_vs_local/report.md)
+and [correction against free local filter](../analysis/isolation/local_form/report.md).
+**Gain** is a run's mean held-out r minus the analytical 0.852393. **Training
+gain** is the same difference on the 35 training subjects, averaged over folds.
+**Jump folds** end with a training loss more than 1% above the lowest loss of
+that fold (see below).
 
 Training gains of the corrections are +0.006 to +0.010 (local) and +0.010 to
 +0.019 (graph).
 
 - **Graph correction generalizes better than local correction.** This holds in
-  all five matched pairs, including the two per-bin pairs, which have no jumps.
+  all five matched pairs, by +0.0050 to +0.0098 mean r with 29 or 30 of 36
+  subjects higher. The two per-bin pairs have no jumps.
 - **Local corrections gain little on held-out subjects** (+0.0003 to +0.0030),
   although they gain +0.006 to +0.010 in training.
-- **The free local filters score below the analytical model**, and about 0.004
-  below the local per-bin correction at the same rate. The two forms differ in
-  both subject `tau_e` and the starting point, so these runs do not say which
-  one matters.
+- **The free local filters score below the analytical model** (−0.0011 to
+  −0.0030), and about 0.004 below the matching local correction. The two forms
+  differ in both subject `tau_e` and the starting point, so these runs do not
+  say which one matters.
 - **The graph MLP corrections tie the earlier free graph MLPs.** Mean r is
   0.8615 to 0.8632 here and 0.8626 to 0.8629 for the medium runs in
   [`graph_mlp`](../graph_mlp/README.md) (no PE, K = 4, K = 8). The medium
@@ -82,8 +72,7 @@ per-bin correction fold has one.
 
 ## Frequency bands
 
-[Band tables and figures](../analysis/isolation/band_error/) split 1 − r by
-frequency.
+The same reports split 1 − r by frequency.
 
 - Graph corrections reduce misfit mostly in beta and alpha.
 - In gamma (30 Hz and above), the graph MLP corrections are slightly worse than

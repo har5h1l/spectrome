@@ -1,0 +1,11 @@
+row,difference,subjects,n,mean,median,sd,n_higher
+"MLP, K = 0",Graph − Local,all,36,0.0088743,0.00484967,0.0124256,30
+"MLP, K = 0",Graph − Local,without jump folds,32,0.00712641,0.00413303,0.011356,26
+"MLP, K = 4",Graph − Local,all,36,0.00976885,0.00666434,0.0149706,30
+"MLP, K = 4",Graph − Local,without jump folds,25,0.00843553,0.00647951,0.0148456,21
+"MLP, K = 8",Graph − Local,all,36,0.0062184,0.00535128,0.0125813,29
+"MLP, K = 8",Graph − Local,without jump folds,26,0.00715127,0.00591823,0.0138834,21
+"Per-bin, LR 0.001",Graph − Local,all,36,0.0050378,0.00474131,0.0125076,29
+"Per-bin, LR 0.001",Graph − Local,without jump folds,36,0.0050378,0.00474131,0.0125076,29
+"Per-bin, LR 0.01",Graph − Local,all,36,0.0087238,0.00856129,0.0125805,30
+"Per-bin, LR 0.01",Graph − Local,without jump folds,36,0.0087238,0.00856129,0.0125805,30
