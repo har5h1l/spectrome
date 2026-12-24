@@ -15,6 +15,7 @@ import matplotlib
 matplotlib.use("Agg")
 from matplotlib.lines import Line2D
 import matplotlib.pyplot as plt
+from matplotlib.ticker import FixedLocator, NullLocator
 import numpy as np
 
 from .metrics import BANDS, HIGH_HZ, JUMP, filter_shape
@@ -241,6 +242,9 @@ def comparison_filters(panels):
                 magnitude.plot(values["hz"], shape["magnitude"], **style)
                 phase.plot(values["hz"], shape["phase"], **style)
             magnitude.set(title=f"{name}: {slot} |Fe|", yscale="log")
+            magnitude.yaxis.set_major_locator(FixedLocator([0.03, 0.1, 0.3, 1, 3, 10, 30]))
+            magnitude.yaxis.set_major_formatter("{x:g}")
+            magnitude.yaxis.set_minor_locator(NullLocator())
             phase.set(title=f"{name}: {slot} phase")
     for axis in axes[-1]:
         axis.set_xlabel("Frequency (Hz)")

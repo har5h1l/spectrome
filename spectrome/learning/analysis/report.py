@@ -56,7 +56,7 @@ def report_experiment(name, run_ids=None, results=RESULTS):
 
     output = results / "analysis" / name
     saved = [get(run_id) for run_id in declared if (results / run_id).exists()]
-    write_csv(output / "ranking.csv", ranking_rows(saved))
+    write_csv(output / "ranking.csv", ranking_rows(saved), digits=10)
     for comparison in load_comparisons(name):
         missing = [run_id for row in comparison["rows"] for run_id in row["runs"]
                    if not (results / run_id).exists()]
