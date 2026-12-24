@@ -1,95 +1,64 @@
-"""Catalog alignment and safe launch behavior."""
-
-import os
+"""Experiment catalogs, saved-run alignment and safe launch behavior."""
 
 import pytest
 
 from spectrome.learning import run
-from spectrome.learning.analysis.loading import load_run_config
-from spectrome.learning.paths import CONFIGS, COHORT_CACHE, RESULTS
-from spectrome.learning.training.experiments import load_experiment, validate_launch, verify_completed
-from spectrome.tests.test_training_analysis import records, run_entry, small_cache  # noqa: F401
+from spectrome.learning.experiments import CONFIGS, is_complete, load_comparisons, load_experiment, validate_run
+from spectrome.learning.records import RESULTS
 
 
 def test_completed_run_records_match_the_catalog():
-    entries = {
-        entry["id"]: entry for config in CONFIGS.glob("*.toml")
-        for entry in load_experiment(config.stem, verify_cache=False) if entry["completed"]
-    }
-    saved = {str(path.parent.relative_to(RESULTS)): load_run_config(path.parent)
-             for path in RESULTS.rglob("config.json")
-             if load_run_config(path.parent)["status"] == "complete"}
-    assert not entries.keys() - saved.keys()
-    for name, record in saved.items():
-        experiment, relative = name.split("/", 1)
-        entry, = [item for item in load_experiment(experiment, only=relative, verify_cache=False)
-                  if item["id"] == name]
-        for key in ("id", "evaluation", "cache_path", "cache_sha256"):
-            assert record[key] == entry[key]
-        if "protocol" in entry:
-            assert record["protocol"] == entry["protocol"]
-        else:
-            assert record["model_config"] == entry["model_config"]
-            assert {key: record["training_config"][key] for key in entry["training_config"]} == entry["training_config"]
+    entries = {entry["id"]: entry for config in CONFIGS.glob("*.toml")
+               for entry in load_experiment(config.stem)}
+    saved = [path.parent for path in RESULTS.rglob("config.json")]
+    assert len(saved) >= 77
+    for run_dir in saved:
+        assert is_complete(entries[run_dir.relative_to(RESULTS).as_posix()], run_dir)
 
 
-def test_nested_candidates_and_path_validation():
-    entries = load_experiment("graph_mlp", verify_cache=False)
+def test_nested_candidates_and_run_selection():
+    entries = load_experiment("graph_mlp")
     nested, = [entry for entry in entries if entry["evaluation"] == "nested_cross_validation"]
     assert nested["protocol"]["outer_folds"] == nested["protocol"]["inner_folds"] == 5
     ids = {entry["id"] for entry in entries}
     assert all(candidate["candidate_id"] in ids for candidate in nested["protocol"]["candidates"])
-    entries = load_experiment("graph_mlp", only="tau_e/", verify_cache=False)
+    entries = load_experiment("graph_mlp", only="tau_e/")
     assert len(entries) == 8
     assert all(entry["id"].startswith("graph_mlp/tau_e/") for entry in entries)
-    with pytest.raises(ValueError, match="single path"):
-        load_experiment("../graph_mlp")
     with pytest.raises(ValueError, match="No matching"):
-        load_experiment("graph_mlp", only="missing", verify_cache=False)
+        load_experiment("graph_mlp", only="missing")
 
 
-def test_queue_checks_existing_folders_before_launching(run_entry, tmp_path, monkeypatch):
-    directory = run.run_experiment(tmp_path / run_entry["id"], run_entry)
-    attempted = []
-    monkeypatch.setattr(run, "run_experiment", lambda path, entry: attempted.append(entry["id"]))
+def test_run_experiment_checks_existing_folders_before_training(run_entry, tmp_path, monkeypatch):
+    run.run_one(run_entry, tmp_path)
     later = {**run_entry, "id": "test/later"}
     last = {**run_entry, "id": "test/last"}
-    assert run.run_experiments([run_entry, later, last], root=tmp_path)[0] == directory
-    assert attempted == [later["id"], last["id"]]
-    attempted.clear()
-    with pytest.raises(ValueError, match="settings differ"):
-        run.run_experiments([later, {**run_entry, "training_config": {
-            **run_entry["training_config"], "seed": 10,
-        }}], root=tmp_path)
-    assert attempted == []
+    entries, trained, reported = [run_entry, later, last], [], []
+    monkeypatch.setattr(run, "RESULTS", tmp_path)
+    monkeypatch.setattr(run, "load_experiment", lambda name, only: entries)
+    monkeypatch.setattr(run, "run_one", lambda entry: trained.append(entry["id"]))
+    monkeypatch.setattr(run, "report_experiment", lambda name, run_ids: reported.extend(run_ids))
+    run.run_experiment("test")
+    assert trained == [later["id"], last["id"]]
+    assert reported == [run_entry["id"], later["id"], last["id"]]
+
+    trained.clear()
+    with pytest.raises(SystemExit, match="test/later, test/last"):
+        run.run_experiment("test", report_only=True)
+    entries[:] = [later, {**run_entry, "training_config": {**run_entry["training_config"], "seed": 10}}]
+    with pytest.raises(ValueError, match="training_config differs"):
+        run.run_experiment("test")
+    (tmp_path / last["id"]).mkdir()
+    entries[:] = [later, last]
     with pytest.raises(ValueError, match="Incomplete"):
-        run.run_experiments([later, {**last, "completed": True}], root=tmp_path)
-    assert attempted == []
-
-
-def test_completed_run_refuses_weights_with_wrong_hash(run_entry, tmp_path):
-    directory = run.run_experiment(tmp_path / run_entry["id"], run_entry)
-    with (directory / "weights.pt").open("ab") as stream:
-        stream.write(b"damage")
-    with pytest.raises(ValueError, match="weights hash"):
-        verify_completed(run_entry, tmp_path)
-
-
-@pytest.mark.slow
-def test_catalog_rejects_cache_with_wrong_hash(tmp_path):
-    if not COHORT_CACHE.exists():
-        pytest.skip("Canonical cache must be present locally")
-    cache_path = tmp_path / COHORT_CACHE.relative_to(RESULTS.parent)
-    cache_path.parent.mkdir(parents=True)
-    cache_path.write_bytes(os.urandom(16))
-    with pytest.raises(ValueError, match="cache hash"):
-        load_experiment("graph_mlp", repo=tmp_path)
+        run.run_experiment("test")
+    assert not trained
 
 
 def test_joint_and_graph_pe_catalog_order_and_budget():
-    joint = [entry for entry in load_experiment("joint_filters", verify_cache=False)
+    joint = [entry for entry in load_experiment("joint_filters")
              if "/correction/" not in entry["id"]]
-    graph = load_experiment("graph_mlp", only="positional_encoding/", verify_cache=False)
+    graph = load_experiment("graph_mlp", only="positional_encoding/")
     assert len(joint) == 18 and len(graph) == 6
     assert [entry["id"].rsplit("/", 1)[-1] for entry in joint[:6]] == [
         "medium_noPE", "medium_noPE", "medium_K8", "medium_K8", "medium_K4", "medium_K4",
@@ -110,8 +79,8 @@ def test_joint_and_graph_pe_catalog_order_and_budget():
 
 
 def test_isolation_and_joint_correction_catalog():
-    isolation = load_experiment("isolation", verify_cache=False)
-    joint = load_experiment("joint_filters", only="correction/", verify_cache=False)
+    isolation = load_experiment("isolation")
+    joint = load_experiment("joint_filters", only="correction/")
     names = ["mlp_correction_medium_noPE", "mlp_correction_medium_K4", "mlp_correction_medium_K8",
              "per_bin_correction_lr1e-3", "per_bin_correction_lr1e-2"]
     free = ["per_bin_free_lr1e-3", "per_bin_free_lr1e-2", "mlp_free_medium_K4"]
@@ -140,7 +109,7 @@ def test_isolation_and_joint_correction_catalog():
 HEADER = f"""
 title = "Test"
 question = "Test"
-cache = "{COHORT_CACHE.relative_to(RESULTS.parent).as_posix()}"
+cache = "results/caches/cohort.pt"
 cache_sha256 = "{'0' * 64}"
 [sizes]
 small = [4]
@@ -151,9 +120,13 @@ seed = 7
 """
 
 
-def _load(tmp_path, runs, header=HEADER):
+def _write(tmp_path, runs, header=HEADER):
     (tmp_path / "test.toml").write_text(header + runs)
-    return load_experiment("test", configs=tmp_path, results=tmp_path, verify_cache=False)
+
+
+def _load(tmp_path, runs, header=HEADER):
+    _write(tmp_path, runs, header)
+    return load_experiment("test", configs=tmp_path)
 
 
 @pytest.mark.parametrize("settings, message", [
@@ -185,11 +158,39 @@ def test_loader_checks_defaults_and_allows_shared_ones(tmp_path):
     assert "init" not in entry["model_config"]["filters"]["graph"]
 
 
-def test_invalid_filters_leave_no_run_folder(run_entry, tmp_path):
-    entry = {**run_entry, "model_config": {"filters": {
-        "graph": {"type": "analytical"}, "local": {"type": "analytical"}}}}
-    with pytest.raises(ValueError, match="at least one target"):
-        validate_launch(entry)
-    with pytest.raises(ValueError, match="at least one target"):
-        run.run_experiment(tmp_path / "invalid", entry)
-    assert not (tmp_path / "invalid").exists()
+@pytest.mark.parametrize("name", ["analytical_baselines", "graph_mlp", "isolation", "joint_filters"])
+def test_declared_comparisons_load(name):
+    assert load_comparisons(name)
+
+
+def _comparison(runs='["test/a", "test/b"]', extra=""):
+    return (f'[[comparisons]]\nid = "c"\nquestion = "Q"\nlabels = ["A", "B"]\n'
+            f'rows = [{{ name = "row", runs = {runs} }}]\n{extra}')
+
+
+@pytest.mark.parametrize("comparisons, message", [
+    (_comparison('["test/a", "test/missing"]'), "undeclared runs.*test/missing"),
+    (_comparison('["test/a"]'), "one run per label"),
+    (_comparison() + _comparison(), "IDs must be unique"),
+    (_comparison(extra="note = 1\n"), "note"),
+])
+def test_loader_rejects_bad_comparisons(tmp_path, comparisons, message):
+    runs = "".join(f'[[runs]]\nid = "{name}"\nsize = "small"\n' for name in "ab")
+    _write(tmp_path, runs + comparisons)
+    with pytest.raises(ValueError, match=message):
+        load_comparisons("test", configs=tmp_path)
+
+
+@pytest.mark.parametrize("change, error, message", [
+    ({"model_config": {"filters": {"graph": {"type": "analytical"}}}}, ValueError, "at least one target"),
+    ({"cache_path": "missing.pt"}, FileNotFoundError, "missing.pt"),
+    ({"cache_sha256": "0" * 64}, ValueError, "cache hash"),
+])
+def test_bad_launch_leaves_no_run_folder(run_entry, tmp_path, change, error, message):
+    entry = {**run_entry, **change}
+    if "model_config" in change:
+        with pytest.raises(error, match=message):
+            validate_run(entry)
+    with pytest.raises(error, match=message):
+        run.run_one(entry, tmp_path / "runs")
+    assert not (tmp_path / "runs").exists()

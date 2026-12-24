@@ -54,3 +54,13 @@ learning_rate = 0.001
 id = "per_bin/lr1e-2"
 graph = "per_bin"
 learning_rate = 0.01
+
+# Comparisons to report. The first label is compared with each of the others.
+[[comparisons]]
+id = "ladder"
+question = "How much does each relaxation of the analytical graph filter gain?"
+labels = ["Per-bin", "Gamma (τ)", "Gamma (τ, gain)", "Gamma (τ, gain, shape)"]
+rows = [
+  { name = "LR 0.001", runs = ["analytical_baselines/per_bin/lr1e-3", "analytical_baselines/gamma/shared_tau_lr1e-3", "analytical_baselines/gamma/shared_tau_gain_lr1e-3", "analytical_baselines/gamma/free_tau_gain_shape_lr1e-3"] },
+  { name = "LR 0.01", runs = ["analytical_baselines/per_bin/lr1e-2", "analytical_baselines/gamma/shared_tau_lr1e-2", "analytical_baselines/gamma/shared_tau_gain_lr1e-2", "analytical_baselines/gamma/free_tau_gain_shape_lr1e-2"] },
+]

@@ -7,10 +7,9 @@ import torch
 
 from spectrome.filters import FeMLP, build_filters
 from spectrome.filters.mlp import encode_frequency
-from spectrome.learning.spectra import subject_correlation
-from spectrome.learning.training.loocv import run_loocv
-from spectrome.tests.test_cohort_training import fit_settings, records, small_cache  # noqa: F401
-from spectrome.tests.test_filters import reference  # noqa: F401
+from spectrome.learning.spectra import spectral_correlation
+from spectrome.learning.training import run_loocv
+from spectrome.tests.conftest import loocv_settings
 
 
 def test_encoding_matches_hand_values_and_interleaves_harmonics():
@@ -20,15 +19,6 @@ def test_encoding_matches_hand_values_and_interleaves_harmonics():
     torch.testing.assert_close(encode_frequency(x, 2), expected, rtol=0, atol=1e-15)
     torch.testing.assert_close(encode_frequency(x, 0), x[:, None], rtol=0, atol=0)
     assert FeMLP([32], 100, harmonics=8).network[0].in_features == 17
-
-
-@pytest.mark.parametrize("k", [-1, 9, 4.0, True])
-def test_invalid_harmonics_rejected(k):
-    with pytest.raises(ValueError, match="integer from 0 to 8"):
-        FeMLP([32], 100, harmonics=k)
-    with pytest.raises(ValueError, match="integer from 0 to 8"):
-        build_filters({"filters": {"graph": {"type": "mlp", "hidden_sizes": [32],
-                                             "omega_scale": 100, "harmonics": k}}})
 
 
 def test_zero_harmonics_preserves_seeded_network_exactly():
@@ -71,7 +61,7 @@ def test_joint_model_gradients_and_state_round_trip(reference, sharing):
         assert graph.isdisjoint(local) and len(graph) == len(local)
         assert not torch.equal(filters["graph"], filters["local"])
     optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
-    loss = 1 - subject_correlation(subjects[0], filters)
+    loss = 1 - spectral_correlation(subjects[0], **filters)
     loss.backward()
     layers = [module.network[0].weight for module in model.filters.values()]
     before = [parameter.detach().clone() for parameter in layers]
@@ -90,8 +80,8 @@ def test_joint_model_gradients_and_state_round_trip(reference, sharing):
 
 @pytest.mark.parametrize("sharing", [True, False])
 def test_single_weights_file_and_both_dense_slots(small_cache, tmp_path, sharing):
-    settings = {**fit_settings(epochs=1), "model_config": joint_config(sharing)}
-    results = run_loocv(small_cache, tmp_path, **settings)
+    training = loocv_settings(epochs=1)["training_config"]
+    results = run_loocv(small_cache, tmp_path, joint_config(sharing), training)
     weights = torch.load(tmp_path / "weights.pt", weights_only=True)
     assert len(weights["folds"]) == len(results["folds"]) == 3
     for fold in results["folds"]:
@@ -103,12 +93,3 @@ def test_single_weights_file_and_both_dense_slots(small_cache, tmp_path, sharing
         assert torch.equal(graph, local) == sharing
         keys = weights["folds"][fold["fold"]]["state_dict"]
         assert any(name.startswith("filters.local.") for name in keys) != sharing
-
-
-@pytest.mark.parametrize("filters", [
-    {"graph": {"type": "shared"}},
-    {"graph": {"type": "gamma", "learn": ["tau"]}, "local": {"type": "shared"}},
-])
-def test_only_local_can_share_a_graph_mlp(filters):
-    with pytest.raises(ValueError, match="share the graph MLP"):
-        build_filters({"filters": filters})

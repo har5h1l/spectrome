@@ -145,3 +145,30 @@ local = "mlp"
 form = "correction"
 size = "medium"
 harmonics = 8
+
+# Comparisons to report. The first label is compared with each of the others.
+[[comparisons]]
+id = "architecture"
+question = "Do free joint MLPs, shared or separate, beat a graph-only MLP?"
+labels = ["Graph only", "Separate MLPs", "Shared MLP"]
+rows = [
+  { name = "Small, K = 0", runs = ["graph_mlp/sweep/h32_tanh_e5000_lr3e-4", "joint_filters/separate_mlps/small_noPE", "joint_filters/shared_mlp/small_noPE"] },
+  { name = "Small, K = 4", runs = ["graph_mlp/positional_encoding/small_K4", "joint_filters/separate_mlps/small_K4", "joint_filters/shared_mlp/small_K4"] },
+  { name = "Small, K = 8", runs = ["graph_mlp/positional_encoding/small_K8", "joint_filters/separate_mlps/small_K8", "joint_filters/shared_mlp/small_K8"] },
+  { name = "Medium, K = 0", runs = ["graph_mlp/sweep/h128x3_tanh_e5000_lr3e-4", "joint_filters/separate_mlps/medium_noPE", "joint_filters/shared_mlp/medium_noPE"] },
+  { name = "Medium, K = 4", runs = ["graph_mlp/positional_encoding/medium_K4", "joint_filters/separate_mlps/medium_K4", "joint_filters/shared_mlp/medium_K4"] },
+  { name = "Medium, K = 8", runs = ["graph_mlp/positional_encoding/medium_K8", "joint_filters/separate_mlps/medium_K8", "joint_filters/shared_mlp/medium_K8"] },
+  { name = "Large, K = 0", runs = ["graph_mlp/sweep/h128x5_tanh_e5000_lr3e-4", "joint_filters/separate_mlps/large_noPE", "joint_filters/shared_mlp/large_noPE"] },
+  { name = "Large, K = 4", runs = ["graph_mlp/positional_encoding/large_K4", "joint_filters/separate_mlps/large_K4", "joint_filters/shared_mlp/large_K4"] },
+  { name = "Large, K = 8", runs = ["graph_mlp/positional_encoding/large_K8", "joint_filters/separate_mlps/large_K8", "joint_filters/shared_mlp/large_K8"] },
+]
+
+[[comparisons]]
+id = "corrections"
+question = "Does correcting both filters beat correcting one?"
+labels = ["Joint", "Graph only", "Local only"]
+rows = [
+  { name = "K = 0", runs = ["joint_filters/correction/medium_noPE", "isolation/graph/mlp_correction_medium_noPE", "isolation/local/mlp_correction_medium_noPE"] },
+  { name = "K = 4", runs = ["joint_filters/correction/medium_K4", "isolation/graph/mlp_correction_medium_K4", "isolation/local/mlp_correction_medium_K4"] },
+  { name = "K = 8", runs = ["joint_filters/correction/medium_K8", "isolation/graph/mlp_correction_medium_K8", "isolation/local/mlp_correction_medium_K8"] },
+]

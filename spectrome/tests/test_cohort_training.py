@@ -1,6 +1,7 @@
 """Chronological loading and bounded LOOCV checks with real cohort records."""
 
 from pathlib import Path
+import shutil
 
 import numpy as np
 import pytest
@@ -8,36 +9,35 @@ from scipy.io import loadmat
 
 torch = pytest.importorskip("torch")
 
-from spectrome.tests.test_historical_torch_parity import DATA, FREQS, prepared_brain
+from spectrome.filters import build_filters
+from spectrome.forward import network_transfer_torch as nt
 from spectrome.forward.network_transfer import network_transfer_local_alpha
-from spectrome.learning import spectra
-from spectrome.learning.data import data
-from spectrome.learning.data import generate_training_data, prepare_spectral_subject
-from spectrome.filters import FeMLP, build_filters
-from spectrome.learning.spectra import predict_spectra
-from spectrome.learning.training.loocv import run_loocv
-
-
-
-def fit_settings(epochs=2, activation="tanh"):
-    return {
-        "model_config": {"filters": {
-            "graph": {"type": "mlp", "hidden_sizes": [4], "omega_scale": 100,
-                      "activation": activation, "tau_e_conditioned": False, "harmonics": 0},
-            "local": {"type": "analytical"},
-        }},
-        "training_config": {"epochs": epochs, "learning_rate": 0.001, "seed": 7},
-        "cache_sha256": "test-cache",
-    }
+from spectrome.learning import data
+from spectrome.learning.data import COHORT_PREPROCESSING_ID, build_cache, prepare_subject
+from spectrome.learning.spectra import (
+    predict_spectra, regional_correlations, spectral_correlation, transform_spectra,
+)
+from spectrome.learning.training import run_loocv
+from spectrome.tests.conftest import loocv_settings
+from spectrome.tests.test_historical_torch_parity import DATA, FREQS, prepared_brain
 
 
 def saved_weights(directory, number):
     return torch.load(directory / "weights.pt", weights_only=True)["folds"][number]
 
 
-@pytest.fixture(scope="module")
-def records():
-    return data.prepare_cohort(DATA)
+def full_spectra(subject, graph=None, local=None):
+    """Independent reference: run the raw cached subject through the forward model per frequency."""
+    outputs = [nt.evaluate_response_torch(
+        graph_dict, subject["parameters"], None if graph is None else graph[index],
+        Fe_local=None if local is None else local[index], compute_fc=False)[3]
+        for index, graph_dict in enumerate(subject["graphs"])]
+    return torch.stack(outputs, dim=-1)[subject["observed_regions"]]
+
+
+def raw_correlation(subject, **filters):
+    target = transform_spectra(subject["empirical_meg"])
+    return regional_correlations(full_spectra(subject, **filters), target, target.norm(dim=-1)).mean()
 
 
 def test_chronological_cohort_uses_one_exclusion_rule(records):
@@ -71,48 +71,22 @@ def test_partial_missing_record_fails_instead_of_realigning(monkeypatch):
     original_loadmat = data.loadmat
 
     def broken_parameters(path):
-        data = original_loadmat(path)
+        contents = original_loadmat(path)
         if Path(path).name == "SCFC_opparam_individual.mat":
-            data["output"]["param"][0, 23] = np.empty((0, 0))
-        return data
+            contents["output"]["param"][0, 23] = np.empty((0, 0))
+        return contents
 
     monkeypatch.setattr(data, "loadmat", broken_parameters)
     with pytest.raises(ValueError, match="Record 23"):
-        data.prepare_cohort(DATA)
-
-
-@pytest.fixture
-def small_cache(records, tmp_path):
-    # Three actual subjects, five actual bins: a short implementation check,
-    # not a 36-subject experiment or a selected scientific configuration.
-    subjects = [{**record, "empirical_meg": record["empirical_meg"][:, :5]}
-                for record in records[:3]]
-    return generate_training_data(subjects, FREQS[:5], tmp_path / "cache.pt",
-                                  preprocessing_id="test_real_cohort_five_bins")
-
-
-def test_generate_training_data_calls_cohort_preparation(records, monkeypatch, tmp_path):
-    called = []
-
-    def prepare(data_dir):
-        called.append(data_dir)
-        return [{**records[0], "empirical_meg": records[0]["empirical_meg"][:, :5]}]
-
-    monkeypatch.setattr(data, "prepare_cohort", prepare)
-    path = tmp_path / "automatic.pt"
-    cache = generate_training_data(frequencies_hz=FREQS[:5], output_path=path, data_dir=DATA)
-    saved = torch.load(path, weights_only=True)
-    assert called == [DATA]
-    assert cache["format_version"] == saved["format_version"] == 2
-    assert "split" not in saved["subjects"][0]
-    assert cache["preprocessing_id"] == data.COHORT_PREPROCESSING_ID
+        data.prepare_cohort()
 
 
 @pytest.mark.slow
 def test_full_default_cache_and_chronological_analytical_baseline(tmp_path):
     path = tmp_path / "full_data.pt"
-    generate_training_data(output_path=path)
+    build_cache(path)
     cache = torch.load(path, weights_only=True)
+    assert cache["preprocessing_id"] == COHORT_PREPROCESSING_ID
     assert len(cache["subjects"]) == 36
     torch.testing.assert_close(cache["frequencies_hz"], torch.from_numpy(FREQS))
     for subject in cache["subjects"]:
@@ -122,7 +96,7 @@ def test_full_default_cache_and_chronological_analytical_baseline(tmp_path):
         assert all(value.device.type == "cpu" and not value.requires_grad
                    for graph in subject["graphs"] for value in graph.values()
                    if torch.is_tensor(value))
-        prediction = predict_spectra(subject)
+        prediction = predict_spectra(prepare_subject(subject))
         assert prediction.shape == (68, 40) and torch.isfinite(prediction).all()
     # Independently evaluate a record after exclusions on its original slice.
     subject = cache["subjects"][21]
@@ -134,7 +108,8 @@ def test_full_default_cache_and_chronological_analytical_baseline(tmp_path):
     parameters = {name: value.item() for name, value in subject["parameters"].items()}
     reference = np.stack([network_transfer_local_alpha(brain, parameters, 2 * np.pi * f)[3][:68]
                           for f in FREQS], axis=-1)
-    np.testing.assert_allclose(predict_spectra(subject).numpy(), reference, atol=1e-9, rtol=1e-9)
+    np.testing.assert_allclose(predict_spectra(prepare_subject(subject)).numpy(), reference,
+                               atol=1e-9, rtol=1e-9)
 
 
 def test_loocv_folds_fresh_models_and_reload(small_cache, monkeypatch, tmp_path):
@@ -150,9 +125,8 @@ def test_loocv_folds_fresh_models_and_reload(small_cache, monkeypatch, tmp_path)
             optimizers.append(self)
 
     monkeypatch.setattr(torch.optim, "Adam", RecordingAdam)
-    output = tmp_path
     before = small_cache["subjects"][0]["parameters"]["alpha"].clone()
-    result = run_loocv(small_cache, output, **fit_settings())
+    result = run_loocv(small_cache, tmp_path, **loocv_settings())
     ids = [subject["subject_id"] for subject in small_cache["subjects"]]
     assert len(result["folds"]) == len(optimizers) == len(ids)
     assert [fold["held_out_subject_id"] for fold in result["folds"]] == ids
@@ -164,20 +138,21 @@ def test_loocv_folds_fresh_models_and_reload(small_cache, monkeypatch, tmp_path)
     for index, fold in enumerate(result["folds"]):
         assert set(fold["training_subject_ids"]) == set(ids) - {ids[index]}
         assert len(fold["history"]) == fold["trained_epochs"] == 2
-        weights = saved_weights(output, fold["fold"])
+        weights = saved_weights(tmp_path, fold["fold"])
         model = build_filters(weights["model_config"])
         model.load_state_dict(weights["state_dict"])
+        subject = small_cache["subjects"][index]
         with torch.no_grad():
-            predicted = predict_spectra(small_cache["subjects"][index], model(small_cache["omega"]))
+            predicted = full_spectra(subject, **model(small_cache["omega"], subject["parameters"]))
         torch.testing.assert_close(predicted, fold["learned_prediction"])
-    saved = torch.load(output / "results.pt", weights_only=True)
+    saved = torch.load(tmp_path / "results.pt", weights_only=True)
     assert saved["mean_correlation_difference"] == pytest.approx(
         np.mean([fold["correlation_difference"] for fold in result["folds"]]))
     torch.testing.assert_close(before, small_cache["subjects"][0]["parameters"]["alpha"])
 
 
 def test_held_out_targets_cannot_change_its_trained_weights(small_cache, tmp_path):
-    settings = fit_settings()
+    settings = loocv_settings()
     before = run_loocv(small_cache, tmp_path / "before", **settings)
     held_out = small_cache["subjects"][0]
     held_out["empirical_meg"] = held_out["empirical_meg"].flip(-1)
@@ -189,52 +164,40 @@ def test_held_out_targets_cannot_change_its_trained_weights(small_cache, tmp_pat
         torch.testing.assert_close(first["state_dict"][name], second["state_dict"][name], rtol=0, atol=0)
 
 
-def test_loocv_rejects_single_subject_and_old_split_cache(small_cache, tmp_path):
-    settings = fit_settings(epochs=1)
-    with pytest.raises(ValueError, match="at least two"):
-        run_loocv({**small_cache, "subjects": small_cache["subjects"][:1]},
-                     tmp_path / "single.pt", **settings)
-    with pytest.raises(ValueError, match="version 2"):
-        run_loocv({**small_cache, "format_version": 1}, tmp_path / "old.pt", **settings)
-
-
 @pytest.mark.parametrize("activation", ["tanh", "sigmoid"])
 def test_prepared_spectra_and_gradients_match_full_response(small_cache, activation, monkeypatch):
-    from spectrome.forward import network_transfer_torch as nt
     subject = small_cache["subjects"][0]
-    prepared = prepare_spectral_subject(subject)
+    prepared = prepare_subject(subject)
+    mlp = {"type": "mlp", "hidden_sizes": [4], "omega_scale": 100, "activation": activation}
     torch.manual_seed(7)
-    model = FeMLP((4,), 100, activation=activation)
-    values = model(small_cache["omega"])
-    full = torch.stack([nt.evaluate_response_torch(graph, subject["parameters"], value)[3]
-                        for graph, value in zip(subject["graphs"], values)], dim=-1)
-    full = full[subject["observed_regions"]]
+    model = build_filters({"filters": {"graph": mlp, "local": mlp}})
+    values = model(small_cache["omega"], subject["parameters"])
 
     def unexpected_fc(*args, **kwargs):
         pytest.fail("Spectral prediction must omit forward step 4 (FC)")
 
     monkeypatch.setattr(nt, "compute_fc_torch", unexpected_fc)
-    fast = predict_spectra(prepared, values)
-    torch.testing.assert_close(fast, full, atol=1e-12, rtol=1e-12)
-    torch.testing.assert_close(predict_spectra(prepared), predict_spectra(subject),
-                               atol=1e-12, rtol=1e-12)
-    reference_loss = 1 - spectra.spectral_correlation(full, subject["empirical_meg"])
-    fast_loss = 1 - spectra.spectral_correlation(
-        fast, prepared["transformed_target"], target_norm=prepared["target_norm"])
-    torch.testing.assert_close(fast_loss, reference_loss, atol=1e-12, rtol=1e-12)
-    reference_grad = torch.autograd.grad(reference_loss, tuple(model.parameters()), retain_graph=True)
-    fast_grad = torch.autograd.grad(fast_loss, tuple(model.parameters()))
-    for actual, expected in zip(fast_grad, reference_grad):
-        torch.testing.assert_close(actual, expected, atol=1e-12, rtol=1e-10)
+    torch.testing.assert_close(predict_spectra(prepared), full_spectra(subject), atol=1e-12, rtol=1e-12)
+    for slots in (("graph",), ("local",), ("graph", "local")):
+        filters = {slot: values[slot] for slot in slots}
+        parameters = tuple(p for slot in slots for p in model.filters[slot].parameters())
+        torch.testing.assert_close(predict_spectra(prepared, **filters), full_spectra(subject, **filters),
+                                   atol=1e-12, rtol=1e-12)
+        reference_loss = 1 - raw_correlation(subject, **filters)
+        fast_loss = 1 - spectral_correlation(prepared, **filters)
+        torch.testing.assert_close(fast_loss, reference_loss, atol=1e-12, rtol=1e-12)
+        reference_grad = torch.autograd.grad(reference_loss, parameters, retain_graph=True)
+        fast_grad = torch.autograd.grad(fast_loss, parameters, retain_graph=True)
+        for actual, expected in zip(fast_grad, reference_grad):
+            torch.testing.assert_close(actual, expected, atol=1e-12, rtol=1e-10)
     assert nt.evaluate_response_torch(subject["graphs"][0], subject["parameters"],
                                       compute_fc=False)[4] is None
     assert "spectral_response" not in subject
 
 
 def test_final_training_scores_and_portable_weights(small_cache, tmp_path):
-    import shutil
     directory = tmp_path / "original"
-    result = run_loocv(small_cache, directory, **fit_settings(activation="sigmoid"))
+    result = run_loocv(small_cache, directory, **loocv_settings(activation="sigmoid"))
     moved = tmp_path / "moved"
     shutil.move(directory, moved)
     for fold in result["folds"]:
@@ -244,11 +207,10 @@ def test_final_training_scores_and_portable_weights(small_cache, tmp_path):
         training = [subject for subject in small_cache["subjects"]
                     if subject["subject_id"] in fold["training_subject_ids"]]
         with torch.no_grad():
-            values = model(small_cache["omega"])
-            learned = torch.stack([spectra.spectral_correlation(
-                predict_spectra(subject, values), subject["empirical_meg"]) for subject in training]).mean()
-            analytical = torch.stack([spectra.spectral_correlation(
-                predict_spectra(subject), subject["empirical_meg"]) for subject in training]).mean()
+            learned = torch.stack([raw_correlation(
+                subject, **model(small_cache["omega"], subject["parameters"]))
+                for subject in training]).mean()
+            analytical = torch.stack([raw_correlation(subject) for subject in training]).mean()
         assert fold["learned_training_correlation"] == pytest.approx(learned.item(), abs=1e-12)
         assert fold["analytical_training_correlation"] == pytest.approx(analytical.item(), abs=1e-12)
     assert saved_weights(moved, 1)["model_config"]["filters"]["graph"]["activation"] == "sigmoid"

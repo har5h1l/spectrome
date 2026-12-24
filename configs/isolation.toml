@@ -109,3 +109,30 @@ id = "graph/per_bin_correction_lr1e-2"
 graph = "per_bin"
 form = "correction"
 learning_rate = 0.01
+
+# Comparisons to report. The first label is compared with each of the others.
+[[comparisons]]
+id = "graph_vs_local"
+question = "Does correcting the graph filter generalize better than correcting the local filter?"
+labels = ["Graph", "Local"]
+rows = [
+  { name = "MLP, K = 0", runs = ["isolation/graph/mlp_correction_medium_noPE", "isolation/local/mlp_correction_medium_noPE"] },
+  { name = "MLP, K = 4", runs = ["isolation/graph/mlp_correction_medium_K4", "isolation/local/mlp_correction_medium_K4"] },
+  { name = "MLP, K = 8", runs = ["isolation/graph/mlp_correction_medium_K8", "isolation/local/mlp_correction_medium_K8"] },
+  { name = "Per-bin, LR 0.001", runs = ["isolation/graph/per_bin_correction_lr1e-3", "isolation/local/per_bin_correction_lr1e-3"] },
+  { name = "Per-bin, LR 0.01", runs = ["isolation/graph/per_bin_correction_lr1e-2", "isolation/local/per_bin_correction_lr1e-2"] },
+]
+
+[[comparisons]]
+id = "local_form"
+question = "Is a local correction better than a free local filter?"
+labels = ["Correction", "Free"]
+rows = [
+  { name = "Per-bin, LR 0.001", runs = ["isolation/local/per_bin_correction_lr1e-3", "isolation/local/per_bin_free_lr1e-3"] },
+  { name = "Per-bin, LR 0.01", runs = ["isolation/local/per_bin_correction_lr1e-2", "isolation/local/per_bin_free_lr1e-2"] },
+  { name = "MLP, K = 4", runs = ["isolation/local/mlp_correction_medium_K4", "isolation/local/mlp_free_medium_K4"] },
+]
+
+# Score simple reference curves next to the best correction.
+[reference_curves]
+run = "isolation/graph/per_bin_correction_lr1e-2"

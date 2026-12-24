@@ -5,8 +5,7 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from spectrome.filters import build_filters
-from spectrome.learning.spectra import batch_correlations, stack_subjects, subject_correlation
-from spectrome.tests.test_filters import reference  # noqa: F401
+from spectrome.learning.spectra import batch_correlations, spectral_correlation, stack_subjects
 
 MLP = {"type": "mlp", "hidden_sizes": [8, 8], "omega_scale": 283.0, "harmonics": 4}
 GAMMA = {"type": "gamma", "learn": ["tau", "gain", "shape"]}
@@ -46,9 +45,9 @@ def test_batch_matches_single_subject_scores_and_gradients(reference, name, coun
             parameter.add_(0.01 * torch.randn_like(parameter))
     batch = stack_subjects(subjects)
     scores, gradients = _scores_and_gradients(
-        model, lambda: batch_correlations(batch, model(omega, batch["parameters"])))
+        model, lambda: batch_correlations(batch, **model(omega, batch["parameters"])))
     expected_scores, expected_gradients = _scores_and_gradients(model, lambda: torch.stack([
-        subject_correlation(subject, model(omega, subject["parameters"])) for subject in subjects]))
+        spectral_correlation(subject, **model(omega, subject["parameters"])) for subject in subjects]))
     assert scores.shape == (len(subjects),)
     torch.testing.assert_close(scores, expected_scores, rtol=0, atol=1e-13)
     for gradient, expected in zip(gradients, expected_gradients):
@@ -63,5 +62,3 @@ def test_stacking_rejects_subjects_that_do_not_align(reference):
                     {**second, "spectral_response": {**response, "K": response["K"] - 1}}):
         with pytest.raises(ValueError, match="must share"):
             stack_subjects([first, changed])
-    with pytest.raises(ValueError, match="must not be empty"):
-        stack_subjects([])

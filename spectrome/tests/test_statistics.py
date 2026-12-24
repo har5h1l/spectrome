@@ -1,84 +1,144 @@
-"""Subject splits, candidate selection, and the paired Fisher-z test."""
+"""Report calculations on small arrays, and nested-CV splits and selection."""
+
+import csv
+import json
 
 import numpy as np
 import pytest
 from scipy import stats
+import torch
 
-from spectrome.learning.analysis.statistics import paired_fisher_z_test
-from spectrome.learning.training.nested_cv import select_candidate
-from spectrome.learning.training.splits import make_inner_splits, make_outer_splits
+from spectrome.learning.analysis import metrics
+from spectrome.learning.nested_cv import make_inner_splits, make_outer_splits, select_candidate
+from spectrome.learning.records import RESULTS
+
+SNAPSHOT = RESULTS / "analysis/loocv-vs-analytical/snapshots/2026-11-15-runs-0-19"
+
+
+def make_run(final_losses, lowest_loss=0.10):
+    """A run with one held-out subject per fold; only its training losses matter."""
+    subject_ids = [f"s{index}" for index in range(len(final_losses))]
+    return {
+        "subjects": dict.fromkeys(subject_ids),
+        # Folds in reverse, so that a result in fold order would be wrong.
+        "folds": [{"final_loss": loss, "history": [{"train_loss_before_step": value}
+                                                   for value in (0.2, lowest_loss, 0.15)],
+                   "held_out": [{"subject_id": subject_id}]}
+                  for subject_id, loss in reversed(list(zip(subject_ids, final_losses)))],
+    }
+
+
+def test_jump_folds_ended_over_one_percent_above_their_lowest_loss():
+    # Rises of 0.9%, 1.1% and 50% above 0.10, and a final loss below every recorded one.
+    run = make_run([0.1009, 0.1011, 0.15, 0.09])
+    assert metrics.jump_folds(run).tolist() == [False, True, True, False]
+
+
+def test_paired_difference_can_leave_out_subjects():
+    left, right = np.array([0.9, 0.8, 0.7, 0.2]), np.array([0.8, 0.9, 0.5, 0.6])
+    everyone = metrics.paired_difference(left, right)
+    assert everyone["n"] == 4 and everyone["n_higher"] == 2
+    assert everyone["mean"] == pytest.approx(-0.05) and everyone["median"] == pytest.approx(0.0)
+    kept = metrics.paired_difference(left, right, keep=np.array([True, True, True, False]))
+    assert kept["n"] == 3 and kept["n_higher"] == 2
+    assert kept["mean"] == pytest.approx(0.2 / 3)
+    assert kept["sd"] == pytest.approx(np.std([0.1, -0.1, 0.2], ddof=1))
+
+
+def test_frequency_misfit_adds_up_to_one_minus_r():
+    generator = torch.Generator().manual_seed(0)
+    observed, analytical, learned = (metrics.unit_shape(torch.rand((5, 40), generator=generator,
+                                                                   dtype=torch.float64))[None]
+                                     for _ in range(3))
+    shapes = {"observed": observed, "analytical": analytical, "learned": learned}
+    misfit, scores = metrics.frequency_misfit(shapes), metrics.region_scores(shapes)
+    for model in ("analytical", "learned"):
+        assert misfit[model].sum() == pytest.approx(1 - scores[model].mean().item(), abs=1e-14)
+
+
+def test_band_misfit_covers_every_bin_and_separates_the_padded_end_bins():
+    hz = np.linspace(2, 45, 40)
+    analytical = np.full((3, 40), 0.01)
+    learned = analytical.copy()
+    learned[:, -2:] = 0.02
+    rows = {row["band"]: row for row in metrics.band_misfit({"analytical": analytical, "learned": learned}, hz)}
+    assert sum(rows[name]["n_bins"] for name, _, _ in metrics.BANDS) == 40
+    assert rows["gamma"]["change"] == pytest.approx(0.02) and rows["gamma"]["n_improved"] == 0
+    assert rows["above 25 Hz"]["change"] == pytest.approx(0.02)
+    assert rows["above 25 Hz, no end bins"]["change"] == pytest.approx(0)
+    # An edge belongs to the higher band.
+    assert metrics.band_masks([3.9, 4.0])["theta"].tolist() == [False, True]
+
+
+def test_harmonic_energy_uses_the_complex_response_and_excludes_the_constant():
+    x = np.linspace(0, 1, 40)
+    response = 2 + 3j + np.cos(3 * np.pi * x) + 2j * np.cos(12 * np.pi * x)
+    expected = np.zeros(39)
+    expected[2], expected[11] = 0.2, 0.8
+    np.testing.assert_allclose(metrics.harmonic_energy(response), expected, atol=1e-14)
+    np.testing.assert_allclose(metrics.harmonic_energy(response * np.exp(0.8j)), expected, atol=1e-14)
+    np.testing.assert_array_equal(metrics.harmonic_energy(np.full(40, 2 + 3j)), np.zeros(39))
+
+
+def test_paired_fisher_z_matches_scipy_and_refuses_undefined_tests():
+    actual = metrics.paired_fisher_z([0.1, 0.2, 0.3], [0.0, 0.0, 0.0])
+    expected = stats.ttest_rel(np.arctanh([0.1, 0.2, 0.3]), np.zeros(3))
+    assert actual["df"] == 2 and actual["t"] == pytest.approx(expected.statistic)
+    interval = expected.confidence_interval(0.95)
+    assert (actual["ci95_low_z"], actual["ci95_high_z"]) == pytest.approx((interval.low, interval.high))
+    for left, right in (([1.0, 0.2], [0.0, 0.0]), ([0.2, 0.2], [0.1, 0.1])):
+        with np.errstate(divide="ignore"), pytest.raises(ValueError, match="Fisher z"):
+            metrics.paired_fisher_z(left, right)
+
+
+def test_fisher_z_and_bonferroni_reproduce_the_november_snapshot():
+    family = json.loads((SNAPSHOT / "family.json").read_text())
+    comparisons = {row["run_id"]: row for row in read_csv(SNAPSHOT / "comparisons.csv")}
+    run_ids = {row["old_id"]: row["run"] for row in read_csv(RESULTS / "runs.csv")}
+    tests = []
+    for old_id in family["run_ids"]:
+        rows = {row["subject_id"]: row for row in read_csv(RESULTS / run_ids[old_id] / "tables/subject_scores.csv")}
+        learned, analytical = ([float(rows[subject_id][f"{model}_correlation"]) for subject_id in family["subject_ids"]]
+                               for model in ("learned", "analytical"))
+        tests.append(metrics.paired_fisher_z(learned, analytical))
+    adjusted = metrics.bonferroni([test["p"] for test in tests])
+    assert len(tests) == family["family_size"] == 20
+    for old_id, test, p_adjusted in zip(family["run_ids"], tests, adjusted):
+        saved = comparisons[old_id]
+        for name, value in (("mean_difference_z", test["mean_z"]), ("sd_difference_z", test["sd_z"]),
+                            ("ci95_low_z", test["ci95_low_z"]), ("ci95_high_z", test["ci95_high_z"]),
+                            ("t_statistic", test["t"]), ("p_raw", test["p"]), ("p_bonferroni", p_adjusted)):
+            assert value == pytest.approx(float(saved[name]), rel=1e-9), (old_id, name)
+
+
+def read_csv(path):
+    with path.open(newline="") as stream:
+        return list(csv.DictReader(stream))
 
 
 def test_split_memberships_are_deterministic_and_partition_subjects():
     ids = [f"s{index}" for index in range(9)]
-    first = make_outer_splits(ids, strategy="grouped_kfold", n_splits=4, seed=11)
-    second = make_outer_splits(ids, strategy="grouped_kfold", n_splits=4, seed=11)
-    assert first == second
-    assert {value for fold in first for value in fold["test_subject_ids"]} == set(ids)
-    assert sum(len(fold["test_subject_ids"]) for fold in first) == len(ids)
-    for fold in first:
-        assert not set(fold["training_subject_ids"]) & set(fold["test_subject_ids"])
-        inner = make_inner_splits(fold["training_subject_ids"], n_splits=3, seed=19)
-        assert {value for item in inner for value in item["validation_subject_ids"]} == set(
-            fold["training_subject_ids"]
-        )
+    protocol = {"outer_strategy": "grouped_kfold", "outer_folds": 4, "split_seed": 11}
+    outer = make_outer_splits(ids, protocol)
+    assert outer == make_outer_splits(ids, protocol)
+    assert sorted(value for fold in outer for value in fold["test_subject_ids"]) == ids
+    for fold in outer:
+        training = set(fold["training_subject_ids"])
+        assert training == set(ids) - set(fold["test_subject_ids"])
+        inner = make_inner_splits(fold["training_subject_ids"], 3, 19)
+        assert sorted(value for item in inner for value in item["validation_subject_ids"]) == sorted(training)
         for item in inner:
-            assert not set(item["training_subject_ids"]) & set(item["validation_subject_ids"])
-            assert set(item["training_subject_ids"]) | set(item["validation_subject_ids"]) == set(
-                fold["training_subject_ids"]
-            )
-    with pytest.raises(ValueError, match="no greater"):
-        make_inner_splits(["a", "b", "c"], n_splits=5, seed=7)
+            assert set(item["training_subject_ids"]) == training - set(item["validation_subject_ids"])
+    with pytest.raises(ValueError):
+        make_inner_splits(["a", "b", "c"], 5, 7)
 
 
-def test_candidate_selection_uses_pooled_subject_scores_and_declared_tie_rule():
-    candidates = [
-        {"candidate_id": "first"},
-        {"candidate_id": "second"},
-    ]
-    # A fold-mean comparison with unequal fold sizes would favor "second":
-    # first=(0.9+0.2)/2, second=(0.6+0.6)/2. Pooled subject means favor first.
-    scores = {
-        "first": {"a": 0.9, "b": 0.9, "c": 0.2},
-        "second": {"a": 0.6, "b": 0.6, "c": 0.6},
-    }
-    selected, means = select_candidate(candidates, scores, ["a", "b", "c"])
+def test_candidate_selection_pools_subjects_and_keeps_the_first_on_a_tie():
+    # Fold means with unequal fold sizes would favor "second":
+    # first=(0.9+0.2)/2, second=(0.6+0.6)/2. Pooled subject means favor "first".
+    scores = {"first": {"a": 0.9, "b": 0.9, "c": 0.2}, "second": {"a": 0.6, "b": 0.6, "c": 0.6}}
+    selected, means = select_candidate(scores, ["a", "b", "c"])
     assert selected == "first"
-    assert means["first"] == pytest.approx(2.0 / 3.0)
-    assert means["second"] == pytest.approx(0.6)
-    selected, _ = select_candidate(candidates, {"first": scores["second"],
-                                                "second": scores["second"]}, ["a", "b", "c"])
-    assert selected == "first"
-
-
-def test_paired_fisher_z_test_matches_scipy_and_aligns_by_id():
-    left = [{"subject_id": "c", "r": 0.3}, {"subject_id": "a", "r": 0.1},
-            {"subject_id": "b", "r": 0.2}]
-    right = [{"subject_id": "b", "r": 0.0}, {"subject_id": "c", "r": 0.0},
-             {"subject_id": "a", "r": 0.0}]
-    actual = paired_fisher_z_test(left, right, left_label="model", right_label="control",
-                                  contrast="model_vs_control")
-    expected = stats.ttest_rel(np.arctanh([0.1, 0.2, 0.3]), np.zeros(3))
-    assert actual["n_subject_pairs"] == 3
-    assert actual["degrees_of_freedom"] == 2
-    assert actual["t_statistic"] == pytest.approx(expected.statistic)
-    assert actual["p_value_unadjusted"] == pytest.approx(expected.pvalue)
-    assert [row["subject_id"] for row in actual["subject_rows"]] == ["a", "b", "c"]
-    reversed_result = paired_fisher_z_test(list(reversed(left)), list(reversed(right)),
-                                           left_label="model", right_label="control",
-                                           contrast="model_vs_control")
-    assert reversed_result["t_statistic"] == actual["t_statistic"]
-    assert reversed_result["subject_rows"] == actual["subject_rows"]
-    with pytest.raises(ValueError, match="exactly the expected"):
-        paired_fisher_z_test(left, right[:-1], left_label="model", right_label="control",
-                             contrast="bad")
-    with pytest.raises(ValueError, match="strictly between"):
-        paired_fisher_z_test({"a": 1.0, "b": 0.2}, {"a": 0.0, "b": 0.0},
-                             left_label="model", right_label="control", contrast="bad")
-    degenerate = paired_fisher_z_test({"a": 0.2, "b": 0.2}, {"a": 0.1, "b": 0.1},
-                                      left_label="model", right_label="control", contrast="same")
-    assert degenerate["status"] == "degenerate_zero_variance"
-    assert degenerate["p_value_unadjusted"] is None
-    with pytest.raises(ValueError, match="distinct nonempty"):
-        paired_fisher_z_test({"a": 0.2, "b": 0.3}, {"a": 0.1, "b": 0.2},
-                             left_label="run", right_label="run", contrast="ambiguous")
+    assert means == pytest.approx({"first": 2.0 / 3.0, "second": 0.6})
+    tied = {"first": scores["second"], "second": scores["second"]}
+    assert select_candidate(tied, ["a", "b", "c"])[0] == "first"

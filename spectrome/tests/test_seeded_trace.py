@@ -14,17 +14,11 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from spectrome.filters import mlp as mlp_module
-from spectrome.learning.data import prepare_spectral_subject
+from spectrome.filters import filter_set
 from spectrome.learning.spectra import evaluate_filter
-from spectrome.learning.training.training import train_filter
+from spectrome.learning.training import train_filter
 
 FIXTURES = Path(__file__).with_name("fixtures")
-
-
-@pytest.fixture
-def reference_cache():
-    return torch.load(FIXTURES / "mlp_reference_cache.pt", map_location="cpu", weights_only=True)
 
 
 def _state_as_lists(state):
@@ -32,15 +26,15 @@ def _state_as_lists(state):
 
 
 @pytest.mark.parametrize("activation", ["tanh", "sigmoid"])
-def test_seeded_fit_matches_reference_trace(reference_cache, monkeypatch, activation):
+def test_seeded_fit_matches_reference_trace(reference, monkeypatch, activation):
     """Match initialization, gradients, Adam state, updates, and final scores."""
     trace_path = FIXTURES / "mlp_reference_trace.json"
     recorded = json.loads(trace_path.read_text())["runtime"]["torch"]
     if torch.__version__.split("+")[0] != recorded:
         pytest.skip(f"bit-exact trace was recorded with torch {recorded}; this is {torch.__version__}")
-    reference = json.loads(trace_path.read_text())["activations"][activation]
-    subjects = {row["subject_id"]: prepare_spectral_subject(row)
-                for row in reference_cache["subjects"]}
+    omega, prepared = reference
+    trace = json.loads(trace_path.read_text())["activations"][activation]
+    subjects = {subject["subject_id"]: subject for subject in prepared}
     fixture = json.loads(trace_path.read_text())["fixture"]
     training = [subjects[value] for value in fixture["training_subject_ids"]]
     held_out = subjects[fixture["held_out_subject_id"]]
@@ -48,7 +42,7 @@ def test_seeded_fit_matches_reference_trace(reference_cache, monkeypatch, activa
     models = []
     initial_states = []
     optimizer_steps = []
-    original_model = mlp_module.FeMLP
+    original_model = filter_set.FeMLP
     original_adam = torch.optim.Adam
 
     def capture_model(*args, **kwargs):
@@ -85,10 +79,10 @@ def test_seeded_fit_matches_reference_trace(reference_cache, monkeypatch, activa
             })
             return result
 
-    monkeypatch.setattr("spectrome.filters.mlp.FeMLP", capture_model)
+    monkeypatch.setattr("spectrome.filters.filter_set.FeMLP", capture_model)
     monkeypatch.setattr(torch.optim, "Adam", RecordingAdam)
     model, history = train_filter(
-        training, reference_cache["omega"],
+        training, omega,
         {"filters": {"graph": {"type": "mlp", **fixture["model"], "activation": activation}}},
         {
             "epochs": fixture["training"]["steps"],
@@ -97,10 +91,10 @@ def test_seeded_fit_matches_reference_trace(reference_cache, monkeypatch, activa
         },
     )
 
-    assert initial_states == [reference["model_state_before_training"]]
+    assert initial_states == [trace["model_state_before_training"]]
     assert len(optimizer_steps) == fixture["training"]["steps"]
     for index, actual in enumerate(optimizer_steps):
-        expected = reference["steps"][index]
+        expected = trace["steps"][index]
         assert actual["gradients"] == expected["gradients_before_step"]
         assert actual["optimizer_state"] == expected["optimizer_state_after_step"]
         assert actual["model_state"] == expected["model_state_after_step"]
@@ -109,9 +103,9 @@ def test_seeded_fit_matches_reference_trace(reference_cache, monkeypatch, activa
             "train_loss_before_step": expected["loss_before_step"],
         }
 
-    evaluation = evaluate_filter(model, [held_out], reference_cache["omega"])[0]
+    evaluation = evaluate_filter(model, [held_out], omega)[0]
     actual_filter = evaluation["Fe_graph"]
-    final = reference["final"]
+    final = trace["final"]
     np.testing.assert_array_equal(actual_filter.real.numpy(), final["learned_filter"]["real"])
     np.testing.assert_array_equal(actual_filter.imag.numpy(), final["learned_filter"]["imaginary"])
     np.testing.assert_array_equal(evaluation["learned_prediction"].numpy(),

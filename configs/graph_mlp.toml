@@ -207,3 +207,39 @@ harmonics = 8
 id = "positional_encoding/large_K4"
 size = "large"
 harmonics = 4
+
+# Comparisons to report. The first label is compared with each of the others.
+[[comparisons]]
+id = "size"
+question = "Does the size of the graph MLP matter?"
+labels = ["Medium", "Small", "Large"]
+rows = [
+  { name = "K = 0", runs = ["graph_mlp/sweep/h128x3_tanh_e5000_lr3e-4", "graph_mlp/sweep/h32_tanh_e5000_lr3e-4", "graph_mlp/sweep/h128x5_tanh_e5000_lr3e-4"] },
+  { name = "K = 4", runs = ["graph_mlp/positional_encoding/medium_K4", "graph_mlp/positional_encoding/small_K4", "graph_mlp/positional_encoding/large_K4"] },
+  { name = "K = 8", runs = ["graph_mlp/positional_encoding/medium_K8", "graph_mlp/positional_encoding/small_K8", "graph_mlp/positional_encoding/large_K8"] },
+]
+
+[[comparisons]]
+id = "positional_encoding"
+question = "Does positional encoding improve the graph MLP?"
+labels = ["K = 0", "K = 4", "K = 8"]
+rows = [
+  { name = "Small", runs = ["graph_mlp/sweep/h32_tanh_e5000_lr3e-4", "graph_mlp/positional_encoding/small_K4", "graph_mlp/positional_encoding/small_K8"] },
+  { name = "Medium", runs = ["graph_mlp/sweep/h128x3_tanh_e5000_lr3e-4", "graph_mlp/positional_encoding/medium_K4", "graph_mlp/positional_encoding/medium_K8"] },
+  { name = "Large", runs = ["graph_mlp/sweep/h128x5_tanh_e5000_lr3e-4", "graph_mlp/positional_encoding/large_K4", "graph_mlp/positional_encoding/large_K8"] },
+]
+
+[[comparisons]]
+id = "tau_e"
+question = "Does giving the graph MLP the subject's τe improve on frequency alone?"
+labels = ["With τe input", "Frequency only"]
+rows = [
+  { name = "1 × 32", runs = ["graph_mlp/tau_e/h32_tanh_e5000_lr3e-4", "graph_mlp/sweep/h32_tanh_e5000_lr3e-4"] },
+  { name = "2 × 32", runs = ["graph_mlp/tau_e/h32x2_tanh_e5000_lr3e-4", "graph_mlp/sweep/h32x2_tanh_e5000_lr3e-4"] },
+  { name = "3 × 128", runs = ["graph_mlp/tau_e/h128x3_tanh_e5000_lr3e-4", "graph_mlp/sweep/h128x3_tanh_e5000_lr3e-4"] },
+  { name = "5 × 64", runs = ["graph_mlp/tau_e/h64x5_tanh_e5000_lr3e-4", "graph_mlp/sweep/h64x5_tanh_e5000_lr3e-4"] },
+  { name = "5 × 128", runs = ["graph_mlp/tau_e/h128x5_tanh_e5000_lr3e-4", "graph_mlp/sweep/h128x5_tanh_e5000_lr3e-4"] },
+  { name = "5 × 128, LR 0.001", runs = ["graph_mlp/tau_e/h128x5_tanh_e5000_lr1e-3", "graph_mlp/sweep/h128x5_tanh_e5000_lr1e-3"] },
+  { name = "5 × 256", runs = ["graph_mlp/tau_e/h256x5_tanh_e5000_lr3e-4", "graph_mlp/sweep/h256x5_tanh_e5000_lr3e-4"] },
+  { name = "7 × 128", runs = ["graph_mlp/tau_e/h128x7_tanh_e5000_lr3e-4", "graph_mlp/sweep/h128x7_tanh_e5000_lr3e-4"] },
+]

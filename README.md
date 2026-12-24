@@ -25,7 +25,7 @@ The original SGM incorporates analytically defined filters governing local and g
 
 The differentiable implementation enables these components to be replaced with trainable functions while preserving the remaining mathematical structure of the model.
 
-The current experiments primarily investigate replacements for the excitatory graph filter, with the analytical local filter retained to isolate the effects of modifying the graph-level dynamics.
+The experiments learn the excitatory graph filter, the local filter, or both. A filter that is not learned keeps its analytical form, which isolates the effect of the learned one.
 
 ### Filter architectures
 
@@ -37,6 +37,7 @@ The current experiments primarily investigate replacements for the excitatory gr
 | Generalized Gamma   | Gamma filter with learnable time constant, shape, and amplitude |
 | MLP                 | Neural network parameterization of the frequency response       |
 | Free complex filter | Independently learnable complex values at each frequency bin    |
+| Correction          | Analytical filter × (1 + a learned MLP or per-bin change), starting at the analytical model |
 
 These architectures provide different levels of flexibility, ranging from physiologically motivated analytical formulations to comparatively unconstrained learned representations.
 
