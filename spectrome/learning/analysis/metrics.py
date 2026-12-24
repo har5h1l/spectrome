@@ -178,11 +178,18 @@ def analytical_filter(subject, frequencies_hz):
     return gamma_kernel(2 * torch.pi * frequencies_hz, 2, subject["parameters"]["tau_e"])
 
 
-def filter_shape(values):
-    """Summarize filters [S, F]: mean and SD of the magnitude, and phase of the mean response."""
+def filter_shape(values, analytical):
+    """Summarize filters [S, F]: mean and SD of the magnitude, and phase of the mean response.
+
+    A phase is defined only up to whole turns. The curve is unwrapped over
+    frequency, then moved by the whole turns that bring it closest to the
+    phase of the ``analytical`` kernels on average.
+    """
     magnitude = np.abs(values)
+    phase, reference = (np.unwrap(np.angle(kernels.mean(axis=0))) for kernels in (values, analytical))
+    turns = np.round((reference - phase).mean() / (2 * np.pi))
     return {"magnitude": magnitude.mean(axis=0), "sd": magnitude.std(axis=0, ddof=1),
-            "phase": np.unwrap(np.angle(values.mean(axis=0)))}
+            "phase": phase + 2 * np.pi * turns}
 
 
 def harmonic_energy(values):

@@ -63,6 +63,6 @@ Mean over regions and subjects of the normalized spectra that the loss compares.
 
 ![filters](filters.png)
 
-Mean magnitude (log scale), and phase in radians of the mean filter, over the held-out subjects.
+Mean magnitude (log scale), and phase in radians of the mean filter, over the held-out subjects. Each phase curve is shifted by whole turns (2π) to lie closest to the analytical one.
 
 Tables: [scores](scores.csv), [paired](paired.csv), [misfit](misfit.csv).

@@ -41,7 +41,8 @@ training loss more than 1% above the lowest loss of that fold.
   although training gain is higher.
 - **The size of that gap is uncertain.** About half the subjects score higher
   with the joint run, jump folds are more common in joint runs (4, 8 and 16 of
-  36), and removing them shrinks the gap to −0.0006 to −0.0019. At K = 8 the joint median is above the graph median.
+  36), and removing them shrinks the gap to −0.0006 to −0.0019. At K = 8 the joint
+  median is above the graph median.
 - **Joint beats local-only** by +0.0036 to +0.0079 (27 or 28 of 36 subjects).
 - **The single-filter gains do not add.** Their sums are +0.0094, +0.0119 and
   +0.0122.

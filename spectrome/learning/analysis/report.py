@@ -30,7 +30,8 @@ COMPARISON_FIGURES = {
     "scores": "Each point is one subject.",
     "misfit": "Learned minus analytical share of 1 − r; below 0 is better. Greek letters mark the bands.",
     "spectra": "Mean over regions and subjects of the normalized spectra that the loss compares.",
-    "filters": "Mean magnitude (log scale), and phase in radians of the mean filter, over the held-out subjects.",
+    "filters": "Mean magnitude (log scale), and phase in radians of the mean filter, over the held-out subjects. "
+               "Each phase curve is shifted by whole turns (2π) to lie closest to the analytical one.",
 }
 
 

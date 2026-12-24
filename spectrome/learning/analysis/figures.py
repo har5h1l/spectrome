@@ -124,14 +124,14 @@ def learned_filters(analysis):
     for (slot, values), (magnitude, phase) in zip(slots.items(), axes):
         for label, key, style in (("Analytical (subject's τe)", "analytical", ANALYTICAL),
                                   ("Learned", "learned", {"color": LABEL_COLORS[0]})):
-            shape = filter_shape(values[key])
+            shape = filter_shape(values[key], values["analytical"])
             magnitude.fill_between(values["hz"], shape["magnitude"] - shape["sd"], shape["magnitude"] + shape["sd"],
                                    color=style["color"], alpha=0.15, linewidth=0)
             magnitude.plot(values["hz"], shape["magnitude"], label=label, **style)
             phase.plot(values["hz"], shape["phase"], **style)
         magnitude.set(title=f"{slot.capitalize()} filter: magnitude, mean ± SD", ylabel="|Fe|", ylim=(0, None))
         phase.set(title=f"{slot.capitalize()} filter: phase of the mean", ylabel="Phase (rad)")
-    axes[0, 0].legend()
+    figure.legend(*axes[0, 0].get_legend_handles_labels(), loc="outside lower center", ncol=2)
     for axis in axes[-1]:
         axis.set_xlabel("Frequency (Hz)")
     return figure
@@ -238,7 +238,7 @@ def comparison_filters(panels):
             if curves:
                 curves.insert(0, (curves[0][0], "analytical", ANALYTICAL))
             for values, key, style in curves:
-                shape = filter_shape(values[key])
+                shape = filter_shape(values[key], values["analytical"])
                 magnitude.plot(values["hz"], shape["magnitude"], **style)
                 phase.plot(values["hz"], shape["phase"], **style)
             magnitude.set(title=f"{name}: {slot} |Fe|", yscale="log")

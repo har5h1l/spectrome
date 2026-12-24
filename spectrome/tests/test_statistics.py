@@ -70,6 +70,14 @@ def test_band_misfit_covers_every_bin_and_separates_the_padded_end_bins():
     assert metrics.band_masks([3.9, 4.0])["theta"].tolist() == [False, True]
 
 
+def test_filter_phase_ignores_whole_turns():
+    # The learned phase starts just past +pi, so plain unwrapping would leave it a turn too high.
+    analytical = np.exp(-1j * np.linspace(0, 2, 40))[None].repeat(3, axis=0)
+    phase = np.linspace(-3.3, -2, 40)
+    shape = metrics.filter_shape(np.exp(1j * phase)[None].repeat(3, axis=0), analytical)
+    np.testing.assert_allclose(shape["phase"], phase)
+
+
 def test_harmonic_energy_uses_the_complex_response_and_excludes_the_constant():
     x = np.linspace(0, 1, 40)
     response = 2 + 3j + np.cos(3 * np.pi * x) + 2j * np.cos(12 * np.pi * x)
