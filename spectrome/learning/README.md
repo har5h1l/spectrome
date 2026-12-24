@@ -118,6 +118,16 @@ averaged over regions. The reports split 1 − r exactly over frequencies.
 A run is complete only after its weights reproduce every saved prediction,
 filter and held-out score at 1e-12. Every report repeats that check first.
 
+Loss histories and filter values are only in `results.pt`. This reads the loss
+of a LOOCV run's first fold at every epoch:
+
+```python
+import torch
+
+results = torch.load("results/<experiment>/<id>/results.pt", weights_only=True)
+loss = [step["train_loss_before_step"] for step in results["folds"][0]["history"]]
+```
+
 All runs use one cache, `results/caches/cohort.pt`, named by its SHA-256 in the
 config. It holds each subject's graph eigenmodes and is too large for Git.
 `spectrome.learning.data.build_cache(path)` builds it. A rebuilt file has

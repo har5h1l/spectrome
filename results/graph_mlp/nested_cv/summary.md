@@ -46,4 +46,4 @@ Share of 1 − r at each region and frequency, averaged over subjects.
 
 Loss of each fold as a running median over 1% of the epochs, which hides brief spikes. Dots show the loss of the final weights.
 
-Tables: [outer_subject_scores](tables/outer_subject_scores.csv), [candidate_selection](tables/candidate_selection.csv), [inner_subject_scores](tables/inner_subject_scores.csv), [training_history](tables/training_history.csv), [inner_training_history](tables/inner_training_history.csv), [dense_filter_values](tables/dense_filter_values.csv). Settings and provenance: [config.json](config.json).
+Tables: [outer_subject_scores](tables/outer_subject_scores.csv), [candidate_selection](tables/candidate_selection.csv), [inner_subject_scores](tables/inner_subject_scores.csv). Settings and provenance: [config.json](config.json). Loss histories and filter values: `results.pt`.

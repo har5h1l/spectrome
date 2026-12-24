@@ -1,6 +1,6 @@
 # Spectrome results
 
-[Run index](runs.csv) · [Historical migration receipt](migration_receipt.csv) · [Learning guide](../spectrome/learning/README.md)
+[Run index](runs.csv) · [Learning guide](../spectrome/learning/README.md)
 
 | Experiment | Question | Groups |
 | --- | --- | --- |
@@ -12,9 +12,8 @@
 The size panel uses **small** = 1 × 32, **medium** = 3 × 128 and
 **large** = 5 × 128. Each fold uses the hash-pinned local cache at
 `caches/cohort.pt`. Fitted weights are stored in the run directory and
-ignored by Git. The migration receipt maps each original run to its
-canonical ID and records its verification outcome. Original training
-provenance is available in each migrated `config.json`.
+ignored by Git. Runs migrated from the old layout keep their old ID in
+[`runs.csv`](runs.csv) and their original provenance in `config.json`.
 
 Across the 36 subjects, the analytical mean held-out correlation is
 0.852393. Results are conditional on MEG-fitted subject parameters.

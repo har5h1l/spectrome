@@ -47,8 +47,7 @@ def test_run_and_report_match_saved_held_out_results(run_entry, run_dir, tmp_pat
     tables = {path.stem: _rows(path) for path in (run_dir / "tables").glob("*.csv")}
     subjects, regions = tables["subject_scores"], tables["region_scores"]
     assert len(subjects) == 3 and len(regions) == 3 * 68
-    assert len(tables["training_history"]) == 3 * 2 and len(tables["filter_values"]) == 3 * 5
-    assert len(tables["dense_filter_values"]) == 3 * 431
+    assert set(tables) == {"subject_scores", "region_scores"}
     for row, fold in zip(subjects, results["folds"]):
         assert row["subject_id"] == fold["held_out_subject_id"]
         for key in ("learned_training_correlation", "analytical_training_correlation",
@@ -56,11 +55,6 @@ def test_run_and_report_match_saved_held_out_results(run_entry, run_dir, tmp_pat
             assert float(row[key]) == pytest.approx(fold[key])
         regional = [float(r["learned_correlation"]) for r in regions if r["subject_id"] == row["subject_id"]]
         assert np.mean(regional) == pytest.approx(float(row["learned_correlation"]))
-    value = results["folds"][0]["Fe_graph"][0]
-    first = tables["filter_values"][0]
-    assert float(first["learned_real"]) == pytest.approx(value.real.item())
-    assert float(first["learned_imaginary"]) == pytest.approx(value.imag.item())
-    assert float(first["learned_magnitude"]) == pytest.approx(value.abs().item())
 
 
 @pytest.mark.parametrize("damage, message", [
@@ -140,5 +134,3 @@ def test_nested_run_saves_selected_models_and_reports(run_entry, tmp_path):
     report_run(directory)
     _assert_figures(directory)
     assert len(_rows(directory / "tables/inner_subject_scores.csv")) == 6
-    assert len(_rows(directory / "tables/inner_training_history.csv")) == 6
-    assert len(_rows(directory / "tables/training_history.csv")) == 3

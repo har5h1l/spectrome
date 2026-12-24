@@ -119,8 +119,8 @@ def analyse(run):
 
 
 def loocv_tables(run, analysis):
-    """Build the subject, region, loss and filter tables of one LOOCV run."""
-    subject_rows, region_rows, history_rows, filter_rows, dense_rows = [], [], [], [], []
+    """Build the subject and region score tables of one LOOCV run."""
+    subject_rows, region_rows = [], []
     order = list(run["subjects"])
     for fold in run["results"]["folds"]:
         subject_id = fold["held_out_subject_id"]
@@ -136,21 +136,13 @@ def loocv_tables(run, analysis):
         region_rows.extend({**base, "meg_region_row": row, "model_node_index": node,
                             **score_columns(analytical[row], learned[row])}
                            for row, node in enumerate(subject["observed_regions"].tolist()))
-        history_rows.extend({**base, **step} for step in fold["history"])
-        for slot in ("graph", "local"):
-            if fold[f"Fe_{slot}"] is not None:
-                filter_rows.extend(filter_rows_for({**base, "slot": slot}, subject, run["frequencies_hz"],
-                                                   fold[f"Fe_{slot}"]))
-        dense_rows.extend(dense_filter_rows(run, fold, {"fold": fold["fold"]}))
-    tables = {"subject_scores": subject_rows, "region_scores": region_rows,
-              "training_history": history_rows, "filter_values": filter_rows}
-    return {**tables, "dense_filter_values": dense_rows} if dense_rows else tables
+    return {"subject_scores": subject_rows, "region_scores": region_rows}
 
 
 def nested_tables(run):
-    """Build the outer scores, selection evidence, loss and filter tables of a nested run."""
+    """Build the outer score and candidate selection tables of a nested run."""
     candidates = run["results"]["candidates"]
-    outer_rows, candidate_rows, inner_rows, history_rows, inner_history, dense_rows = [], [], [], [], [], []
+    outer_rows, candidate_rows, inner_rows = [], [], []
     for outer in run["results"]["outer_folds"]:
         base = {"outer_fold": outer["outer_fold"]}
         outer_rows.extend({
@@ -173,36 +165,13 @@ def nested_tables(run):
                 **base, "inner_fold": inner_fold[row["subject_id"]], "candidate_id": candidate_id,
                 "subject_id": row["subject_id"], "validation_r": row["r"], "selected": selected,
             } for row in outer["candidate_scores"][candidate_id])
-        history_rows.extend({**base, **step} for step in outer["outer_refit"]["training_history"])
-        inner_history.extend({**base, "candidate_id": fit["candidate_id"], "inner_fold": fit["inner_fold"], **step}
-                             for fit in outer["inner_training_history"] for step in fit["history"])
-        dense_rows.extend(dense_filter_rows(run, outer, base))
-    tables = {"outer_subject_scores": outer_rows, "candidate_selection": candidate_rows,
-              "inner_subject_scores": inner_rows, "training_history": history_rows,
-              "inner_training_history": inner_history}
-    return {**tables, "dense_filter_values": dense_rows} if dense_rows else tables
+    return {"outer_subject_scores": outer_rows, "candidate_selection": candidate_rows,
+            "inner_subject_scores": inner_rows}
 
 
 def score_columns(analytical, learned):
     return {"analytical_correlation": analytical.item(), "learned_correlation": learned.item(),
             "correlation_difference": (learned - analytical).item()}
-
-
-def filter_rows_for(base, subject, frequencies_hz, learned):
-    """List a complex filter next to the subject's analytical kernel, one row per frequency."""
-    columns = {"frequency_hz": frequencies_hz.tolist()}
-    for model, values in (("analytical", metrics.analytical_filter(subject, frequencies_hz)), ("learned", learned)):
-        for part, numbers in (("real", values.real), ("imaginary", values.imag),
-                              ("magnitude", values.abs()), ("phase_rad", values.angle())):
-            columns[f"{model}_{part}"] = numbers.tolist()
-    return [{**base, **dict(zip(columns, numbers))} for numbers in zip(*columns.values())]
-
-
-def dense_filter_rows(run, fold, base):
-    dense = fold.get("dense_filter") or {}
-    return [row for slot in ("graph", "local") for subject_id, values in dense.get(f"Fe_{slot}", {}).items()
-            for row in filter_rows_for({**base, "subject_id": subject_id, "slot": slot},
-                                       run["subjects"][subject_id], dense["frequencies_hz"], values)]
 
 
 def run_summary(run, analysis, tables):
@@ -230,7 +199,7 @@ def run_summary(run, analysis, tables):
         *(line for name, caption in RUN_FIGURES.items()
           for line in (f"![{name}](figures/summary/{name}.png)", "", caption, "")),
         "Tables: " + ", ".join(f"[{name}](tables/{name}.csv)" for name in tables) + ". "
-        "Settings and provenance: [config.json](config.json).", ""])
+        "Settings and provenance: [config.json](config.json). Loss histories and filter values: `results.pt`.", ""])
 
 
 def nested_protocol_summary(run):

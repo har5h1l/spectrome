@@ -38,4 +38,4 @@ Share of 1 − r at each region and frequency, averaged over subjects.
 
 Loss of each fold as a running median over 1% of the epochs, which hides brief spikes. Dots show the loss of the final weights.
 
-Tables: [subject_scores](tables/subject_scores.csv), [region_scores](tables/region_scores.csv), [training_history](tables/training_history.csv), [filter_values](tables/filter_values.csv). Settings and provenance: [config.json](config.json).
+Tables: [subject_scores](tables/subject_scores.csv), [region_scores](tables/region_scores.csv). Settings and provenance: [config.json](config.json). Loss histories and filter values: `results.pt`.
