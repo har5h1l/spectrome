@@ -17,23 +17,23 @@ Model settings: `{"filters": {"graph": {"activation": "tanh", "harmonics": 0, "h
 
 Each score is the mean spectral correlation over the subject's regions. The seven fitted SGM parameters come from the same MEG data and stay fixed. Scores describe spectral shape, not power.
 
-![held_out_scores](figures/summary/held_out_scores.png)
+![held_out_scores](figures/held_out_scores.png)
 
 Scores of each subject, and gains over the analytical model from smallest to largest.
 
-![spectra_across_subjects](figures/summary/spectra_across_subjects.png)
+![spectra_across_subjects](figures/spectra_across_subjects.png)
 
 Regions are averaged within each subject; bands are one SD over subjects.
 
-![learned_filters](figures/summary/learned_filters.png)
+![learned_filters](figures/learned_filters.png)
 
 Filters used for the held-out subjects.
 
-![spectra_by_region](figures/summary/spectra_by_region.png)
+![spectra_by_region](figures/spectra_by_region.png)
 
 Share of 1 − r at each region and frequency, averaged over subjects.
 
-![training_curves](figures/summary/training_curves.png)
+![training_curves](figures/training_curves.png)
 
 Loss of each fold as a running median over 1% of the epochs, which hides brief spikes. Dots show the loss of the final weights.
 

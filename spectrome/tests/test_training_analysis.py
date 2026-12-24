@@ -28,7 +28,7 @@ def _rows(path):
 
 
 def _assert_figures(run_dir):
-    assert {path.stem for path in (run_dir / "figures/summary").glob("*.png")} == set(RUN_FIGURES)
+    assert {path.stem for path in (run_dir / "figures").glob("*.png")} == set(RUN_FIGURES)
     assert not plt.get_fignums()
 
 

@@ -89,7 +89,7 @@ def report_run(run_dir, cache=None):
     for name, rows in tables.items():
         write_csv(run_dir / "tables" / f"{name}.csv", rows)
     for name in RUN_FIGURES:
-        figures.save_figure(getattr(figures, name)(analysis), run_dir / "figures/summary" / f"{name}.png")
+        figures.save_figure(getattr(figures, name)(analysis), run_dir / "figures" / f"{name}.png")
     (run_dir / "summary.md").write_text(run_summary(run, analysis, tables), encoding="utf-8")
     return analysis
 
@@ -197,7 +197,7 @@ def run_summary(run, analysis, tables):
         "Each score is the mean spectral correlation over the subject's regions. The seven fitted SGM "
         "parameters come from the same MEG data and stay fixed. Scores describe spectral shape, not power.", "",
         *(line for name, caption in RUN_FIGURES.items()
-          for line in (f"![{name}](figures/summary/{name}.png)", "", caption, "")),
+          for line in (f"![{name}](figures/{name}.png)", "", caption, "")),
         "Tables: " + ", ".join(f"[{name}](tables/{name}.csv)" for name in tables) + ". "
         "Settings and provenance: [config.json](config.json). Loss histories and filter values: `results.pt`.", ""])
 

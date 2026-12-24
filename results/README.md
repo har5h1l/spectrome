@@ -36,8 +36,8 @@ generated `report.md` with its tables and figures:
 such as the mean spectrum of the other subjects, on the same scale.
 
 Two older outputs are kept as they were generated, with the run names of that
-time: the [November snapshot](analysis/loocv-vs-analytical/snapshots/) and
-[`retrospective-statistics.json`](analysis/retrospective-statistics.json).
+time: the [November snapshot](analysis/archive/2026-11-15-runs-0-19/) and
+[`retrospective-statistics.json`](analysis/archive/retrospective-statistics.json).
 
 The table below is generated. Rebuild it and every report with
 `python -m spectrome.learning.run <experiment> --report-only`.

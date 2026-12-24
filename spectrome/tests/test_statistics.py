@@ -12,7 +12,7 @@ from spectrome.learning.analysis import metrics
 from spectrome.learning.nested_cv import make_inner_splits, make_outer_splits, select_candidate
 from spectrome.learning.records import RESULTS
 
-SNAPSHOT = RESULTS / "analysis/loocv-vs-analytical/snapshots/2026-11-15-runs-0-19"
+SNAPSHOT = RESULTS / "analysis/archive/2026-11-15-runs-0-19"
 
 
 def make_run(final_losses, lowest_loss=0.10):

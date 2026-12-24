@@ -20,7 +20,7 @@ from typing import Any
 
 PACKET = Path(__file__).resolve().parents[1]
 ROOT = PACKET.parents[1]
-ANALYSIS = ROOT / "results" / "analysis" / "loocv-vs-analytical"
+ANALYSIS = ROOT / "results" / "analysis" / "archive"
 DESCRIPTIVE_COLUMNS = (
     "run_id", "hidden_sizes", "activation", "epochs", "learning_rate", "seed",
     "n_subjects", "mean_r", "sd_r", "analytical_mean_r", "analytical_sd_r",
@@ -54,7 +54,7 @@ def read_csv(path: Path, required: tuple[str, ...]) -> list[dict[str, str]]:
 
 
 def load_inputs(snapshot_id: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    snapshot = ANALYSIS / "snapshots" / snapshot_id
+    snapshot = ANALYSIS / snapshot_id
     test_rows = read_csv(snapshot / "comparisons.csv", TEST_COLUMNS)
     family_path = snapshot / "family.json"
     if not family_path.is_file():
@@ -178,7 +178,7 @@ def run_folder(row: dict[str, Any]) -> Path:
 
 
 def run_slide(row: dict[str, Any]) -> str:
-    figures = run_folder(row) / "figures/summary"
+    figures = run_folder(row) / "figures"
     body = [
         rf"\small {architecture(row)} hidden units $\cdot$ {tex(row['activation'])} "
         rf"$\cdot$ {int(row['epochs']):,} epochs $\cdot$ Adam LR {fmt(row['learning_rate'])} "

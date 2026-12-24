@@ -113,7 +113,7 @@ averaged over regions. The reports split 1 − r exactly over frequencies.
 | `results.pt` | Held-out predictions, filters, scores and loss histories |
 | `weights.pt` | Fitted weights of every fold (local only) |
 | `training.log` | Progress (local only) |
-| `tables/`, `figures/summary/`, `summary.md` | Report, rebuilt from the files above |
+| `tables/`, `figures/`, `summary.md` | Report, rebuilt from the files above |
 
 A run is complete only after its weights reproduce every saved prediction,
 filter and held-out score at 1e-12. Every report repeats that check first.
